@@ -1,0 +1,29 @@
+# Modelo do banco (PostgreSQL)
+
+Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banco.sql`](banco/modelo_inicial_banco.sql).
+
+| Fase | Tabela | Para que serve / principais colunas |
+|---|---|---|
+| MVP | `oficina` | O tenant. nome, nicho, endereço, formas de pagamento, capacidade, bot_ativo, IDs do WhatsApp (phone_number_id, WABA), logo_url. |
+| MVP | `usuario` | Acesso ao painel. nome, email, senha_hash, perfil (super_admin, dono; mecanico na V2), oficina_id (nulo para super admin). |
+| MVP | `horario_funcionamento` | dia_semana (0–6), hora_abertura, hora_fechamento. |
+| MVP | `bloqueio_agenda` | Feriados e folgas: inicio, fim, motivo. |
+| MVP | `servico_padrao` | Catálogo por nicho mantido por você: nome, descrição, tipo_preco, duração estimada. |
+| MVP | `servico` | Serviços da oficina: nome, descrição, tipo_preco (fixo, a_partir_de, sob_avaliacao), preco_centavos, duração, ativo. |
+| MVP | `pneu_estoque` | largura, perfil, aro (colunas separadas para busca exata), marca, preco_centavos, quantidade. |
+| MVP | `cliente` | Só o necessário (LGPD): telefone_whatsapp, nome, anonimizado_em. Único por oficina + telefone. |
+| MVP | `veiculo` | cliente_id, modelo, ano, placa (opcional). |
+| MVP | `agendamento` | O card: cliente, veículo, serviço, inicio, fim, status, origem (bot/painel), descricao_problema. |
+| MVP | `anexo_agendamento` | Fotos/arquivos do cliente ligados ao card: arquivo_url, tipo_conteudo. |
+| MVP | `conversa` | Estado do atendimento: etapa_atual, contexto_etapa (JSONB), atendida_por_humano, contador de respostas do bot, expiração da janela de 24h. |
+| MVP | `mensagem` | Histórico: whatsapp_message_id (UNIQUE, idempotência), direção, autor, tipo, texto/transcrição, mídia, categoria_cobranca, status_entrega. |
+| V2 | `orcamento` | 1:1 com agendamento: valor_centavos, descrição, status (rascunho, enviado, aprovado, recusado), pdf_url, quem preencheu, datas de envio e resposta. |
+
+## Decisões de modelagem
+
+- **oficina_id em todas as tabelas de negócio:** isola os dados de cada oficina; vem sempre do token, nunca da URL.
+- **Dinheiro em centavos (INTEGER):** evita erro de arredondamento com float.
+- **whatsapp_message_id UNIQUE:** webhook repetido pela Meta não gera resposta (nem cobrança) duplicada.
+- **categoria_cobranca em cada mensagem enviada:** permite calcular o custo por oficina.
+- **cliente.anonimizado_em:** atende pedidos de exclusão sem quebrar o histórico.
+- **Fora do banco:** arquivos (fotos, áudios, PDFs, logos) no storage de objetos; debounce, fila e locks no Redis.

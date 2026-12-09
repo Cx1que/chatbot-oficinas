@@ -1,0 +1,66 @@
+# OficinaBot
+
+Chatbot de WhatsApp para mecânicas e pequenas borracharias de bairro: responde dúvidas dos clientes, informa preços e estoque de pneus, agenda horários e envia orçamentos. Vem com um painel web para o dono da oficina acompanhar e assumir as conversas.
+
+Produto vendido por mensalidade para várias oficinas (multi-tenant). Site institucional em outro repositório: `Cx1que/chatbot-oficinas-portifolio`.
+
+## Regras de trabalho neste repositório
+
+- **Altere somente o que foi pedido.** Melhorias percebidas devem ser apontadas em texto e só aplicadas depois de validadas.
+- **Nomes de variáveis descritivos** e condizentes com o contexto. Nada de nomes vagos ou de uma letra só (`p`, `b`, `acc`, `x`).
+- Código e nomes de domínio em **português** (ex.: `oficina`, `agendamento`, `calcularHorariosDisponiveis`).
+- Mudanças vão em branch com PR; não comitar direto no `main`.
+- Ao tomar uma decisão nova de arquitetura ou produto, atualize este arquivo e `docs/arquitetura.md`.
+
+## Stack
+
+Node.js + TypeScript, PostgreSQL, Redis + BullMQ, storage S3 (MinIO local), React (PWA) no painel, monorepo com pnpm. Infra local via Docker Compose; o código roda direto na máquina.
+
+## Arquitetura em uma página
+
+- `POST /webhooks/whatsapp` valida a assinatura, **enfileira e responde 200 na hora**. O worker processa depois.
+- **Idempotência:** `mensagem.whatsapp_message_id` é `UNIQUE`; webhook repetido não gera resposta duplicada.
+- **Multi-tenant:** toda tabela de negócio tem `oficina_id`. No painel ele vem **do token**, nunca da URL ou do corpo. No bot vem do `phone_number_id` do webhook.
+- **Camada de serviço compartilhada** (`packages/core`): a API e o bot chamam as mesmas funções. O bot nunca chama os endpoints por HTTP.
+- **Canal de mensagens trocável:** o bot fala com uma interface própria. Hoje, um **simulador local** de WhatsApp; depois, o adaptador da Cloud API.
+- **Economia de mensagens:** debounce das mensagens picadas, uma resposta completa por vez, botões e listas, ignorar "ok"/figurinhas, limite de respostas do bot por conversa, bot pausado quando um humano assume.
+- **Dinheiro em centavos** (`INTEGER`). Datas em `TIMESTAMPTZ`.
+- **LLM só na V2**, como fallback para texto livre e áudio, via tool calling. Preço, prazo e diagnóstico **nunca** vêm do LLM.
+- **LGPD:** coletar só o necessário (telefone e nome já vêm do WhatsApp; serviço, modelo/ano do veículo, data e horário; placa e fotos opcionais). A oficina é controladora, o OficinaBot é operador.
+
+Detalhes e justificativas: [`docs/arquitetura.md`](docs/arquitetura.md).
+
+## Estrutura planejada
+
+```
+apps/api  apps/worker  apps/painel  apps/simulador
+packages/core  packages/banco  packages/whatsapp
+docs/  docker-compose.yml  .env.example
+```
+
+## Situação atual
+
+- Planejamento concluído; o código ainda não começou.
+- O acesso à WhatsApp Cloud API está pendente (restrição no perfil da Meta do Caíque; o portfólio de testes está no nome de Dandara Carvalho dos Santos). **O desenvolvimento começa sem a Meta, usando o simulador.**
+- Ponto em aberto: o orçamento está no card de agendamento e também na seção de ordens de serviço (V2). Falta decidir se a OS existe separada ou se o card vira a própria OS.
+
+## Ordem de desenvolvimento do MVP
+
+As issues do GitHub seguem o checklist; a numeração **não** é a ordem de desenvolvimento.
+
+1. Estrutura do monorepo, `docker-compose` e migração inicial do banco (#1)
+2. Login (#7), multi-tenant (#3), webhook + fila + idempotência (#2)
+3. Simulador de WhatsApp (canal local)
+4. Cadastros: serviços (#24–#27), pneus (#28), horários, capacidade e bloqueios (#29, #30, #32), configurações (#34)
+5. Fluxos do bot: menu (#10), preços (#11), pneus (#12), informações (#15), fora do horário (#17), debounce (#18), agendamento (#31, #13), coleta de dados (#14), clientes (#33)
+6. Painel: atendimento humano (#16, #21–#23) e tela Hoje (#19–#20)
+7. Admin, backups, monitoramento e LGPD (#36–#38, #4–#6) antes da primeira oficina real
+8. Quando a Meta liberar: adaptador da Cloud API e conexão do número (#35)
+
+## Documentação
+
+- [`docs/arquitetura.md`](docs/arquitetura.md): decisões técnicas e justificativas
+- [`docs/checklist.md`](docs/checklist.md): funcionalidades MVP/V2 com o número de cada issue
+- [`docs/endpoints.md`](docs/endpoints.md): endpoints da API, o que cada um faz e a fase
+- [`docs/banco.md`](docs/banco.md) e [`docs/banco/modelo_inicial_banco.sql`](docs/banco/modelo_inicial_banco.sql): modelo do banco
+- [`docs/planejamento-mvp-v2.pdf`](docs/planejamento-mvp-v2.pdf): versão em PDF do planejamento
