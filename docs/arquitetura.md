@@ -16,8 +16,9 @@ O cliente final (motorista) **não tem login**: a "tela" dele é o próprio What
 
 - **Back-end:** Node.js + TypeScript (Fastify ou NestJS). A carga é quase toda de I/O (webhook, banco, API da Meta, LLM), o que favorece o modelo assíncrono do Node.
 - **Banco:** PostgreSQL. Os dados são relacionais (oficina → cliente → veículo → agendamento).
+- **Migrações:** node-pg-migrate com arquivos `.sql` puros em `packages/banco/migrations` (seções `-- Up Migration` e `-- Down Migration`). SQL puro mantém o schema legível e igual ao `docs/banco/modelo_inicial_banco.sql`, sem prender o projeto a um ORM. A migração inicial cobre só o MVP: a tabela `orcamento` (V2) entra numa migração própria, depois de decidido se a OS é separada do card.
 - **Fila, debounce e locks:** Redis + BullMQ.
-- **Arquivos** (fotos, áudios, PDFs, logos): storage de objetos compatível com S3 (MinIO no ambiente local). O banco guarda só a URL.
+- **Arquivos** (fotos, áudios, PDFs, logos): storage de objetos compatível com S3 (SeaweedFS no ambiente local). O banco guarda só a URL. O MinIO era a escolha original, mas deixou de publicar imagens Docker da versão comunitária; o SeaweedFS (Apache 2.0) entrou no lugar. Como o código fala só a API S3, trocar o storage não muda o código.
 - **Painel:** React (PWA).
 - **Monorepo:** pnpm workspaces.
 
@@ -34,7 +35,7 @@ packages/
   banco/      migrações e acesso ao Postgres
   whatsapp/   canal de mensagens: interface + adaptadores (simulador, Cloud API)
 docs/
-docker-compose.yml   postgres, redis, minio
+docker-compose.yml   postgres, redis, seaweedfs
 .env.example
 ```
 
@@ -108,7 +109,8 @@ Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o d
 
 ## Ambiente local
 
-- Infraestrutura em containers (Docker Compose): Postgres, Redis, MinIO.
+- Infraestrutura em containers (Docker Compose): Postgres, Redis, SeaweedFS (modo `mini`, que já cria o bucket do `S3_BUCKET`). Painel admin do SeaweedFS em `http://localhost:12535` (usuário `admin`, senha = `S3_SECRET_KEY`).
+- Subir e migrar: copiar `.env.example` para `.env` e preencher, depois `pnpm install`, `pnpm infra:subir` e `pnpm banco:migrar`.
 - Código rodando direto na máquina (hot reload e debug mais simples).
 - Webhook real exige URL pública HTTPS: usar túnel (cloudflared quick tunnel, gratuito, com URL que muda a cada execução).
 - `.env` fora do Git; `.env.example` versionado só com os nomes das variáveis.
