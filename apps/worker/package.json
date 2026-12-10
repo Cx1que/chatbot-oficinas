@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@oficinabot/banco": "workspace:*",
+    "@oficinabot/configuracao": "workspace:*",
     "@oficinabot/core": "workspace:*",
     "@oficinabot/whatsapp": "workspace:*",
     "bullmq": "^6.7.13",

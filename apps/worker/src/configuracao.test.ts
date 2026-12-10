@@ -28,27 +28,17 @@ describe('lerConfiguracaoDoWorker: WORKER_JOBS_SIMULTANEOS', () => {
     assert.equal(lerConfiguracaoDoWorker().jobsSimultaneos, 5);
   });
 
-  it('usa 5 quando a variável está vazia', () => {
-    process.env.WORKER_JOBS_SIMULTANEOS = '';
-    assert.equal(lerConfiguracaoDoWorker().jobsSimultaneos, 5);
-  });
-
-  it('usa 5 quando a variável só tem espaços', () => {
-    process.env.WORKER_JOBS_SIMULTANEOS = '   ';
-    assert.equal(lerConfiguracaoDoWorker().jobsSimultaneos, 5);
-  });
-
   it('usa o valor quando é um inteiro válido', () => {
     process.env.WORKER_JOBS_SIMULTANEOS = '10';
     assert.equal(lerConfiguracaoDoWorker().jobsSimultaneos, 10);
   });
 
-  for (const valorInvalido of ['abc', '0', '-1', '3.5']) {
-    it(`lança erro para "${valorInvalido}"`, () => {
-      process.env.WORKER_JOBS_SIMULTANEOS = valorInvalido;
-      assert.throws(() => lerConfiguracaoDoWorker(), {
-        message: `Variável de ambiente WORKER_JOBS_SIMULTANEOS inválida: "${valorInvalido}". Use um inteiro maior ou igual a 1 (veja o .env.example)`,
-      });
+  // Os casos gerais (vazio, espaços, texto, decimal) estão nos testes de @oficinabot/configuracao.
+  // Aqui só a faixa própria: pelo menos 1 job, sem máximo.
+  it('lança erro para "0", abaixo do mínimo de 1', () => {
+    process.env.WORKER_JOBS_SIMULTANEOS = '0';
+    assert.throws(() => lerConfiguracaoDoWorker(), {
+      message: 'Variável de ambiente WORKER_JOBS_SIMULTANEOS inválida: "0". Use um inteiro maior ou igual a 1 (veja o .env.example)',
     });
-  }
+  });
 });

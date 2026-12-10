@@ -194,6 +194,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@oficinabot/configuracao':
+        specifier: workspace:*
+        version: link:../../packages/configuracao
       '@oficinabot/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
@@ -216,6 +219,9 @@ importers:
       '@oficinabot/banco':
         specifier: workspace:*
         version: link:../../packages/banco
+      '@oficinabot/configuracao':
+        specifier: workspace:*
+        version: link:../../packages/configuracao
       '@oficinabot/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -244,6 +250,8 @@ importers:
       node-pg-migrate:
         specifier: ^9.0.1
         version: 9.0.1(@types/pg@8.23.1)(pg@8.23.1)
+
+  packages/configuracao: {}
 
   packages/core:
     dependencies:

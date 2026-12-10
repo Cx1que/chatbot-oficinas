@@ -29,26 +29,18 @@ describe('lerConfiguracaoDaApi: API_PORTA', () => {
     assert.equal(lerConfiguracaoDaApi().porta, 3000);
   });
 
-  it('usa 3000 quando a variável está vazia', () => {
-    process.env.API_PORTA = '';
-    assert.equal(lerConfiguracaoDaApi().porta, 3000);
-  });
-
-  it('usa 3000 quando a variável só tem espaços', () => {
-    process.env.API_PORTA = '   ';
-    assert.equal(lerConfiguracaoDaApi().porta, 3000);
-  });
-
   it('usa o valor quando é um inteiro válido', () => {
     process.env.API_PORTA = '4000';
     assert.equal(lerConfiguracaoDaApi().porta, 4000);
   });
 
-  for (const valorInvalido of ['abc', '0', '-1', '3.5', '70000']) {
-    it(`lança erro para "${valorInvalido}"`, () => {
-      process.env.API_PORTA = valorInvalido;
+  // Os casos gerais (vazio, espaços, texto, decimal) estão nos testes de @oficinabot/configuracao.
+  // Aqui só a faixa própria da porta: de 1 a 65535.
+  for (const valorForaDaFaixa of ['0', '70000']) {
+    it(`lança erro para "${valorForaDaFaixa}", fora da faixa de 1 a 65535`, () => {
+      process.env.API_PORTA = valorForaDaFaixa;
       assert.throws(() => lerConfiguracaoDaApi(), {
-        message: `Variável de ambiente API_PORTA inválida: "${valorInvalido}". Use um inteiro de 1 a 65535 (veja o .env.example)`,
+        message: `Variável de ambiente API_PORTA inválida: "${valorForaDaFaixa}". Use um inteiro de 1 a 65535 (veja o .env.example)`,
       });
     });
   }
