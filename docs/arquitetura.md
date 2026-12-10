@@ -37,6 +37,9 @@ packages/
   core/       serviços e regras de negócio (ex.: calcularHorariosDisponiveis)
   banco/      migrações e acesso ao Postgres
   whatsapp/   canal de mensagens: interface + adaptadores (simulador, Cloud API)
+  configuracao/  leitura das variáveis de ambiente, usada por todos os apps
+                 (lerVariavelObrigatoria, lerInteiroOpcional); fica fora do core
+                 porque é infraestrutura, não regra de negócio
 docs/
 docker-compose.yml   postgres, redis, seaweedfs
 .env.example

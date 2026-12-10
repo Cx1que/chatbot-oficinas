@@ -8,6 +8,7 @@
     "iniciar": "node --env-file-if-exists=../../.env src/index.ts"
   },
   "dependencies": {
+    "@oficinabot/configuracao": "workspace:*",
     "@oficinabot/whatsapp": "workspace:*",
     "bullmq": "^6.7.13",
     "fastify": "^5.12.8",

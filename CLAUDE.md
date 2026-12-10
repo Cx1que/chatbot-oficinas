@@ -39,7 +39,7 @@ Detalhes e justificativas: [`docs/arquitetura.md`](docs/arquitetura.md).
 
 ```
 apps/api  apps/worker  apps/painel  apps/simulador
-packages/core  packages/banco  packages/whatsapp
+packages/core  packages/banco  packages/whatsapp  packages/configuracao
 docs/  docker-compose.yml  .env.example
 ```
 
