@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "migrar": "node-pg-migrate up --envPath ../../.env --migrations-dir migrations",
     "reverter": "node-pg-migrate down --envPath ../../.env --migrations-dir migrations",
@@ -12,6 +15,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "dotenv": "^18.0.10",
     "node-pg-migrate": "^9.0.1"
   }
