@@ -39,4 +39,4 @@ async function encerrar(): Promise<void> {
 process.once('SIGINT', () => void encerrar());
 process.once('SIGTERM', () => void encerrar());
 
-await app.listen({ port: configuracao.porta, host: '0.0.0.0' });
+await app.listen({ port: configuracao.porta, host: configuracao.host });
