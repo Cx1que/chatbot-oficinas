@@ -128,5 +128,6 @@ Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o d
 - Scripts de instalação de dependências ficam bloqueados por padrão no pnpm; as decisões ficam em `allowBuilds` no `pnpm-workspace.yaml` (o `msgpackr-extract`, acelerador opcional do BullMQ, está negado: o binário pré-compilado já vem num pacote à parte).
 - No Windows, se o Redis ou outro container parar de responder pelo `localhost` (a conexão fecha na hora) depois de o computador suspender, recrie o container: `docker compose up -d --force-recreate redis`.
 - Código rodando direto na máquina (hot reload e debug mais simples).
-- Webhook real exige URL pública HTTPS: usar túnel (cloudflared quick tunnel, gratuito, com URL que muda a cada execução).
+- **Só a própria máquina acessa os serviços:** o docker-compose publica as portas em `127.0.0.1` (Postgres, Redis e S3, além do painel do SeaweedFS), e a API escuta em `127.0.0.1` por padrão (`API_HOST`). Em rede compartilhada, outro aparelho não alcança o banco, a fila (o Redis não tem senha) nem a API. Para expor a API em deploy ou container, use `API_HOST=0.0.0.0`.
+- Webhook real exige URL pública HTTPS: usar túnel (cloudflared quick tunnel, gratuito, com URL que muda a cada execução): `cloudflared tunnel --url http://127.0.0.1:3000`. Funciona com as portas restritas, porque o túnel roda na mesma máquina.
 - `.env` fora do Git; `.env.example` versionado só com os nomes das variáveis.

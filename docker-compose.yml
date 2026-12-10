@@ -1,5 +1,6 @@
 # Infraestrutura local. O código roda direto na máquina.
 # Variáveis vêm do .env (veja .env.example).
+# Portas publicadas só em 127.0.0.1: outras máquinas da rede não alcançam os serviços.
 
 services:
   postgres:
@@ -10,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
       POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
     ports:
-      - "${POSTGRES_PORTA:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORTA:-5432}:5432"
     volumes:
       - dados_postgres:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +25,7 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "${REDIS_PORTA:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORTA:-6379}:6379"
     volumes:
       - dados_redis:/data
     healthcheck:
@@ -47,7 +48,7 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?defina S3_ACCESS_KEY no .env}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?defina S3_SECRET_KEY no .env}
     ports:
-      - "${S3_PORTA:-8333}:8333"
+      - "127.0.0.1:${S3_PORTA:-8333}:8333"
       - "127.0.0.1:${S3_PORTA_ADMIN:-12535}:12535"
     volumes:
       - dados_seaweedfs:/data
