@@ -14,7 +14,10 @@ O cliente final (motorista) **não tem login**: a "tela" dele é o próprio What
 
 ## Stack
 
-- **Back-end:** Node.js + TypeScript (Fastify ou NestJS). A carga é quase toda de I/O (webhook, banco, API da Meta, LLM), o que favorece o modelo assíncrono do Node.
+- **Back-end:** Node.js + TypeScript com **Fastify**. A carga é quase toda de I/O (webhook, banco, API da Meta, LLM), o que favorece o modelo assíncrono do Node. Fastify em vez de NestJS: a regra de negócio fica em `packages/core`, então a API é fina e não precisa da estrutura de módulos do Nest; e o Fastify facilita ler o corpo bruto para validar a assinatura da Meta.
+- **TypeScript sem build:** o Node (24+) roda os `.ts` direto (remoção de tipos). Os pacotes do workspace exportam `src/index.ts`, os imports internos usam a extensão `.ts`, e o código fica restrito à sintaxe que só apaga tipos (`erasableSyntaxOnly`: sem `enum`, `namespace` ou parameter properties). O `tsc` só checa tipos (`pnpm verificar-tipos`).
+- **Acesso ao banco:** driver `pg` com **SQL escrito à mão**, sem ORM nem query builder, no mesmo espírito das migrações. `packages/banco` fornece o pool e `executarEmTransacao`; as consultas ficam nas funções de `packages/core`.
+- **Testes:** `node:test`, embutido no Node (`pnpm testar`). Os testes de integração usam o Postgres e o Redis do docker-compose e são pulados quando `DATABASE_URL`/`REDIS_URL` não existem.
 - **Banco:** PostgreSQL. Os dados são relacionais (oficina → cliente → veículo → agendamento).
 - **Migrações:** node-pg-migrate com arquivos `.sql` puros em `packages/banco/migrations` (seções `-- Up Migration` e `-- Down Migration`). SQL puro mantém o schema legível e igual ao `docs/banco/modelo_inicial_banco.sql`, sem prender o projeto a um ORM. A migração inicial cobre só o MVP: a tabela `orcamento` (V2) entra numa migração própria, depois de decidido se a OS é separada do card.
 - **Fila, debounce e locks:** Redis + BullMQ.
@@ -51,6 +54,16 @@ docker-compose.yml   postgres, redis, seaweedfs
    - respeita um limite de respostas do bot por conversa e, ao atingi-lo, encaminha ao dono.
 4. Clique em botão ou lista → fluxo fixo no código, sem LLM. Texto livre ou áudio → LLM (V2).
 5. A resposta sai como **uma** mensagem (texto completo, botões ou lista), porque cada mensagem enviada pode ser cobrada.
+
+### Como o webhook e a idempotência funcionam (issue #2)
+
+- **Corpo bruto:** só nas rotas do webhook o JSON chega como `Buffer`, porque o HMAC é calculado sobre os bytes exatos que a Meta enviou. As outras rotas usam o parser JSON padrão do Fastify.
+- **Respostas do POST:** assinatura inválida → 401; JSON inválido → 400; falha ao enfileirar (Redis fora) → 500, e a Meta reenvia; enfileirou → 200. A API não processa nada além disso.
+- **Fila:** BullMQ, fila `webhook-whatsapp`, um job por POST com o payload inteiro. 5 tentativas com espera exponencial. O BullMQ 6 recebe uma instância do `ioredis` já criada (em ESM ele não carrega o driver sozinho).
+- **Idempotência no worker (`registrarMensagemRecebida`):** numa transação, trava por oficina + telefone (`pg_advisory_xact_lock`), confere se o `whatsapp_message_id` já existe e só então grava; o `INSERT ... ON CONFLICT DO NOTHING` na constraint `UNIQUE` é a última barreira. A trava também impede duas conversas abertas para o mesmo cliente. Só o resultado `registrada` deve gerar reação (resposta do bot, notificação).
+- **Cliente e conversa:** o cliente é criado pelo `wa_id` na primeira mensagem (o nome do perfil só preenche nome vazio). Usa a conversa aberta (`encerrada_em` nulo) ou cria uma. A janela de 24h (`janela_atendimento_expira_em`) conta a partir da última mensagem do cliente e nunca recua.
+- **Status de entrega:** sent/delivered/read/failed viram enviada/entregue/lida/falhou. O status só avança, seguindo a ordem do enum no banco, porque a Meta pode mandar fora de ordem.
+- **Número sem oficina:** mensagem para um `phone_number_id` sem oficina ativa é descartada com aviso no log.
 
 ## Camada de serviço compartilhada
 
@@ -111,6 +124,9 @@ Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o d
 
 - Infraestrutura em containers (Docker Compose): Postgres, Redis, SeaweedFS (modo `mini`, que já cria o bucket do `S3_BUCKET`). Painel admin do SeaweedFS em `http://localhost:12535` (usuário `admin`, senha = `S3_SECRET_KEY`).
 - Subir e migrar: copiar `.env.example` para `.env` e preencher, depois `pnpm install`, `pnpm infra:subir` e `pnpm banco:migrar`.
+- Rodar: `pnpm api:dev` e `pnpm worker:dev` (cada um num terminal, com recarga automática). Testes: `pnpm testar`; tipos: `pnpm verificar-tipos`.
+- Scripts de instalação de dependências ficam bloqueados por padrão no pnpm; as decisões ficam em `allowBuilds` no `pnpm-workspace.yaml` (o `msgpackr-extract`, acelerador opcional do BullMQ, está negado: o binário pré-compilado já vem num pacote à parte).
+- No Windows, se o Redis ou outro container parar de responder pelo `localhost` (a conexão fecha na hora) depois de o computador suspender, recrie o container: `docker compose up -d --force-recreate redis`.
 - Código rodando direto na máquina (hot reload e debug mais simples).
 - Webhook real exige URL pública HTTPS: usar túnel (cloudflared quick tunnel, gratuito, com URL que muda a cada execução).
 - `.env` fora do Git; `.env.example` versionado só com os nomes das variáveis.

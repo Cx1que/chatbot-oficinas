@@ -18,6 +18,9 @@ Node.js + TypeScript, PostgreSQL, Redis + BullMQ, storage S3 (SeaweedFS local; o
 
 Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco/migrations`); a migração inicial deixa de fora o que é V2 (`orcamento`).
 
+- **API em Fastify.** Banco com o driver **`pg` e SQL escrito à mão** (sem ORM). Testes com **`node:test`** (`pnpm testar`).
+- **Sem etapa de build:** o Node 24+ roda os `.ts` direto. Imports internos com extensão `.ts`; só sintaxe que apaga tipos (sem `enum`, `namespace` ou parameter properties). `pnpm verificar-tipos` roda o `tsc` só para checar.
+
 ## Arquitetura em uma página
 
 - `POST /webhooks/whatsapp` valida a assinatura, **enfileira e responde 200 na hora**. O worker processa depois.
