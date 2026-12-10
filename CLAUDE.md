@@ -14,7 +14,9 @@ Produto vendido por mensalidade para várias oficinas (multi-tenant). Site insti
 
 ## Stack
 
-Node.js + TypeScript, PostgreSQL, Redis + BullMQ, storage S3 (MinIO local), React (PWA) no painel, monorepo com pnpm. Infra local via Docker Compose; o código roda direto na máquina.
+Node.js + TypeScript, PostgreSQL, Redis + BullMQ, storage S3 (SeaweedFS local; o MinIO não publica mais imagem Docker), React (PWA) no painel, monorepo com pnpm. Infra local via Docker Compose; o código roda direto na máquina.
+
+Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco/migrations`); a migração inicial deixa de fora o que é V2 (`orcamento`).
 
 ## Arquitetura em uma página
 

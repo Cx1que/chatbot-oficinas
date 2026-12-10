@@ -1,0 +1,18 @@
+{
+  "name": "@oficinabot/banco",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "migrar": "node-pg-migrate up --envPath ../../.env --migrations-dir migrations",
+    "reverter": "node-pg-migrate down --envPath ../../.env --migrations-dir migrations",
+    "nova-migracao": "node-pg-migrate create --migrations-dir migrations --migration-file-language sql"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "dotenv": "^18.0.10",
+    "node-pg-migrate": "^9.0.1"
+  }
+}

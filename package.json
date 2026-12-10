@@ -1,0 +1,20 @@
+{
+  "name": "oficinabot",
+  "private": true,
+  "description": "Chatbot de WhatsApp e painel web para oficinas mecânicas e borracharias",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "infra:subir": "docker compose up -d",
+    "infra:parar": "docker compose down",
+    "banco:migrar": "pnpm --filter @oficinabot/banco migrar",
+    "banco:reverter": "pnpm --filter @oficinabot/banco reverter",
+    "banco:nova-migracao": "pnpm --filter @oficinabot/banco nova-migracao"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
