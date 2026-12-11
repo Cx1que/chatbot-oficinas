@@ -24,6 +24,11 @@ export interface DadosJobEnvioWhatsapp {
   conteudo: ConteudoDaMensagem;
   /** Id (em `mensagem`) da mensagem recebida que originou esta resposta. */
   mensagemRecebidaId: string;
+  /**
+   * Preenchido pelo worker logo depois do envio dar certo. Numa repetição do job
+   * (ex.: a gravação da saída falhou), indica que a mensagem já saiu: não reenviar.
+   */
+  whatsappMessageIdEnviado?: string;
 }
 
 /**
