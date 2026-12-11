@@ -24,7 +24,7 @@ export async function rotasOficina(app: FastifyInstance, opcoes: OpcoesRotasOfic
   const { pool } = opcoes;
 
   app.get('/oficina', { preHandler: app.exigirAcessoDaOficina(['dono', 'mecanico']) }, async (requisicao, resposta) => {
-    const dadosDaOficina = await buscarDadosDaOficina(obterOficinaIdDaRequisicao(requisicao), pool);
+    const dadosDaOficina = await buscarDadosDaOficina(pool, obterOficinaIdDaRequisicao(requisicao));
     if (!dadosDaOficina) {
       return resposta.code(404).send({ mensagem: MENSAGEM_NAO_ENCONTRADO });
     }
@@ -36,7 +36,7 @@ export async function rotasOficina(app: FastifyInstance, opcoes: OpcoesRotasOfic
     { preHandler: app.exigirAcessoDaOficina(['dono']), schema: { body: ESQUEMA_CORPO_ALTERACAO_DA_OFICINA } },
     async (requisicao, resposta) => {
       try {
-        const dadosAtualizados = await atualizarDadosDaOficina(obterOficinaIdDaRequisicao(requisicao), pool, requisicao.body);
+        const dadosAtualizados = await atualizarDadosDaOficina(pool, obterOficinaIdDaRequisicao(requisicao), requisicao.body);
         if (!dadosAtualizados) {
           return resposta.code(404).send({ mensagem: MENSAGEM_NAO_ENCONTRADO });
         }

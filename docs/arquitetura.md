@@ -100,7 +100,7 @@ Login por e-mail e senha, com dois tokens em cookies. Regras em `packages/core/s
 Cada oficina só enxerga e altera os próprios dados. No bot, a oficina vem do `phone_number_id` do webhook (#2). No painel, valem estas regras:
 
 1. **O `oficina_id` vem sempre do login** (`requisicao.usuarioAutenticado`). Nunca da URL, da query string ou do corpo.
-2. **Toda função do core que lê ou grava dado de oficina recebe o `oficinaId` como primeiro parâmetro** e filtra por ele no SQL (`WHERE oficina_id = $1`), inclusive em `UPDATE` e `DELETE`. Assim o filtro existe mesmo se a função for chamada de outro lugar (bot, script, painel admin).
+2. **Assinatura das funções do core: `(pool ou conexão do banco, oficinaId, ...demais dados)`.** O acesso ao banco vem primeiro em toda função; o `oficinaId` vem em segundo em toda função que lê ou grava dado de oficina, e ela filtra por ele no SQL (`WHERE oficina_id = $1`), inclusive em `UPDATE` e `DELETE`. Assim o filtro existe mesmo se a função for chamada de outro lugar (bot, script, painel admin).
 3. **Recurso de outra oficina responde 404**, com o mesmo corpo de um recurso inexistente. Nunca 403 nesse caso: não revela que o id existe.
 4. **Id na URL que não é UUID responde 404.** O core confere o formato (`ehUuid`) antes de consultar, para não virar erro 500 do Postgres.
 5. **Códigos:** 401 sem login válido; 403 quando o perfil não tem permissão para a rota; 404 para recurso inexistente ou de outra oficina.
@@ -116,7 +116,7 @@ Cada oficina só enxerga e altera os próprios dados. No bot, a oficina vem do `
 
 - [ ] `preHandler: app.exigirAcessoDaOficina([...perfis])` com os perfis que podem usar a rota.
 - [ ] `const oficinaId = obterOficinaIdDaRequisicao(requisicao)`: nenhum outro lugar fornece a oficina.
-- [ ] Função no core com `oficinaId` como primeiro parâmetro e `oficina_id = $1` em todo `SELECT`, `UPDATE` e `DELETE` (e no `INSERT`, gravando a oficina do login).
+- [ ] Função no core com a assinatura `(pool, oficinaId, ...)` e `oficina_id = $1` em todo `SELECT`, `UPDATE` e `DELETE` (e no `INSERT`, gravando a oficina do login).
 - [ ] Id da URL conferido com `ehUuid`; não encontrado ou de outra oficina → `null` no core → 404 na rota.
 - [ ] Esquema do corpo com `additionalProperties: false`.
 - [ ] Teste de isolamento com o helper `apps/api/src/testes/ambiente-de-teste.ts`: duas oficinas, o usuário da A pedindo o recurso da B recebe 404 com o mesmo corpo de um id inexistente, e o dado da B não muda.

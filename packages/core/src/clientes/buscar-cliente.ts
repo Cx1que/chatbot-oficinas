@@ -1,7 +1,7 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
 import { ehUuid } from '../identificadores.ts';
 
-// Isolamento por oficina: o oficinaId vem primeiro e entra no WHERE de todas as consultas.
+// Isolamento por oficina: assinatura (pool, oficinaId, ...); o oficinaId entra no WHERE de todas as consultas.
 
 export interface VeiculoDoCliente {
   id: string;
@@ -23,8 +23,8 @@ export interface ClienteComVeiculos {
  * se o cliente não existe ou se é de outra oficina: os três casos são iguais para quem chama.
  */
 export async function buscarClienteComVeiculos(
-  oficinaId: string,
   pool: PoolDeConexoes,
+  oficinaId: string,
   clienteId: string,
 ): Promise<ClienteComVeiculos | null> {
   if (!ehUuid(clienteId)) {

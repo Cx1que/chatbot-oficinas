@@ -16,7 +16,7 @@ export async function rotasClientes(app: FastifyInstance, opcoes: OpcoesRotasCli
     async (requisicao, resposta) => {
       // Id que não é UUID, inexistente ou de outra oficina: a mesma resposta 404,
       // para não revelar que um id de outra oficina existe.
-      const cliente = await buscarClienteComVeiculos(obterOficinaIdDaRequisicao(requisicao), pool, requisicao.params.id);
+      const cliente = await buscarClienteComVeiculos(pool, obterOficinaIdDaRequisicao(requisicao), requisicao.params.id);
       if (!cliente) {
         return resposta.code(404).send({ mensagem: MENSAGEM_NAO_ENCONTRADO });
       }
