@@ -124,3 +124,16 @@ Dados públicos do usuário: `{ id, nome, email, perfil, oficina: { id, nome } |
 | MVP | `/admin/erros` | Falhas de envio e de processamento. |
 | V2 | `/admin/oficinas/:id/custos` | Mensagens por categoria e custo estimado. |
 | V2 | `/admin/servicos-padrao` | Manutenção do catálogo por nicho. |
+
+## Ferramenta de desenvolvimento: simulador do WhatsApp (`apps/simulador`)
+
+**Não faz parte da API do produto.** Servidor separado (`pnpm simulador:dev`, porta `SIMULADOR_PORTA`, padrão 3100), só em `127.0.0.1`, que faz o papel da Meta enquanto o acesso à Cloud API está pendente. Detalhes em `docs/arquitetura.md` ("Simulador do WhatsApp"). ✅ #78
+
+| Endpoint | O que faz |
+|---|---|
+| `POST /v23.0/:phoneNumberId/messages` | Imita o envio da Cloud API: confere o Bearer `WHATSAPP_TOKEN_ACESSO`, valida o corpo (text e interactive button/list) e responde `{ messaging_product, contacts, messages: [{ id: "wamid.simulador-…" }] }`. Depois manda ao webhook os status sent, delivered e read. |
+| `POST /simulador/mensagens` | A página manda uma mensagem do "cliente" (texto, resposta de botão ou de lista); o servidor monta o payload da Meta, assina e posta no webhook da API. |
+| `GET /simulador/eventos` | Server-Sent Events com o estado da conversa, para a página. |
+| `PATCH /simulador/opcoes` | Liga ou desliga os status de entrega automáticos. |
+| `POST /simulador/limpar` | Limpa a conversa (memória). |
+| `GET /`, `/app.js`, `/estilo.css` | A página de chat. |
