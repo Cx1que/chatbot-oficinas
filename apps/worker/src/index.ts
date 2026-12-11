@@ -39,7 +39,10 @@ const workerWebhookWhatsapp = new Worker<DadosJobWebhookWhatsapp>(
 
 const workerEnvioWhatsapp = new Worker<DadosJobEnvioWhatsapp>(
   NOME_FILA_ENVIO_WHATSAPP,
-  async (job) => processarEnvioWhatsapp(poolDoBanco, canalDeMensagens, job.data),
+  async (job) =>
+    processarEnvioWhatsapp(poolDoBanco, canalDeMensagens, job.data, async (whatsappMessageId) => {
+      await job.updateData({ ...job.data, whatsappMessageIdEnviado: whatsappMessageId });
+    }),
   { connection: conexaoRedis, concurrency: configuracao.jobsSimultaneos },
 );
 

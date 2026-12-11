@@ -149,7 +149,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     const job = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(whatsappMessageId)}`);
     const { canal, envios } = criarCanalFalso();
 
-    const resultado = await processarEnvioWhatsapp(pool, canal, job!.data);
+    const resultado = await processarEnvioWhatsapp(pool, canal, job!.data, async () => {});
 
     assert.equal(resultado.situacao, 'enviada');
     assert.equal(envios.length, 1);
@@ -176,7 +176,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     const saidasAntes = await pool.query(`SELECT count(*)::int AS total FROM mensagem WHERE oficina_id = $1 AND direcao = 'saida'`, [oficinaId]);
     const { canal, envios } = criarCanalFalso();
 
-    const resultado = await processarEnvioWhatsapp(pool, canal, job!.data);
+    const resultado = await processarEnvioWhatsapp(pool, canal, job!.data, async () => {});
 
     assert.deepEqual(resultado, { situacao: 'janela_fechada' });
     assert.equal(envios.length, 0);
