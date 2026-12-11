@@ -95,6 +95,32 @@ Login por e-mail e senha, com dois tokens em cookies. Regras em `packages/core/s
 - **`sessao_usuario` não tem `oficina_id`:** a sessão pertence ao usuário (o super_admin nem tem oficina), não é dado de negócio da oficina.
 - **Cadastro de usuários:** enquanto não há tela, pelo terminal: `pnpm usuario:criar --nome "..." --email ... --perfil dono --oficina-id <uuid>`. A senha é pedida sem aparecer na tela (mínimo de 10 caracteres) e confirmada; nunca por argumento. A lógica (`criarUsuario`, `validarDadosDoNovoUsuario`) está no core, para o painel admin reaproveitar.
 
+## Isolamento por oficina (multi-tenant) (issue #3)
+
+Cada oficina só enxerga e altera os próprios dados. No bot, a oficina vem do `phone_number_id` do webhook (#2). No painel, valem estas regras:
+
+1. **O `oficina_id` vem sempre do login** (`requisicao.usuarioAutenticado`). Nunca da URL, da query string ou do corpo.
+2. **Toda função do core que lê ou grava dado de oficina recebe o `oficinaId` como primeiro parâmetro** e filtra por ele no SQL (`WHERE oficina_id = $1`), inclusive em `UPDATE` e `DELETE`. Assim o filtro existe mesmo se a função for chamada de outro lugar (bot, script, painel admin).
+3. **Recurso de outra oficina responde 404**, com o mesmo corpo de um recurso inexistente. Nunca 403 nesse caso: não revela que o id existe.
+4. **Id na URL que não é UUID responde 404.** O core confere o formato (`ehUuid`) antes de consultar, para não virar erro 500 do Postgres.
+5. **Códigos:** 401 sem login válido; 403 quando o perfil não tem permissão para a rota; 404 para recurso inexistente ou de outra oficina.
+
+**Mecanismo na API** (`apps/api/src/autenticacao/acesso-da-oficina.ts`):
+
+- `app.exigirAcessoDaOficina(perfisPermitidos)`: preHandler que reaproveita `exigirUsuarioAutenticado` (401) e responde 403 se o perfil não está na lista ou se o usuário não tem oficina. O super_admin não acessa rotas de oficina por enquanto; o acesso dele a uma oficina específica virá com o painel admin.
+- `obterOficinaIdDaRequisicao(requisicao)`: devolve a oficina já conferida, como `string`. Se a rota esquecer o preHandler, lança erro (500): falha fechada, nunca consulta sem oficina.
+- **Corpo com campo não permitido responde 400.** A app desliga o `removeAdditional` do ajv: com o padrão do Fastify, `additionalProperties: false` apagaria o campo em silêncio (um `oficinaId` no corpo passaria com 200, só ignorado).
+- Respostas: `{ "mensagem": "Não encontrado" }` (404) e `{ "mensagem": "Sem permissão" }` (403).
+
+**Como escrever uma rota de negócio:**
+
+- [ ] `preHandler: app.exigirAcessoDaOficina([...perfis])` com os perfis que podem usar a rota.
+- [ ] `const oficinaId = obterOficinaIdDaRequisicao(requisicao)`: nenhum outro lugar fornece a oficina.
+- [ ] Função no core com `oficinaId` como primeiro parâmetro e `oficina_id = $1` em todo `SELECT`, `UPDATE` e `DELETE` (e no `INSERT`, gravando a oficina do login).
+- [ ] Id da URL conferido com `ehUuid`; não encontrado ou de outra oficina → `null` no core → 404 na rota.
+- [ ] Esquema do corpo com `additionalProperties: false`.
+- [ ] Teste de isolamento com o helper `apps/api/src/testes/ambiente-de-teste.ts`: duas oficinas, o usuário da A pedindo o recurso da B recebe 404 com o mesmo corpo de um id inexistente, e o dado da B não muda.
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria (ex.: `CanalDeMensagens`: receber e enviar), não com a Meta diretamente.
