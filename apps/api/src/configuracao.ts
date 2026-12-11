@@ -6,6 +6,9 @@ export interface ConfiguracaoDaApi {
   urlRedis: string;
   tokenDeVerificacaoWhatsapp: string;
   segredoDoAppWhatsapp: string;
+  urlBanco: string;
+  jwtSegredo: string;
+  cookieSeguro: boolean;
 }
 
 export function lerConfiguracaoDaApi(): ConfiguracaoDaApi {
@@ -17,5 +20,9 @@ export function lerConfiguracaoDaApi(): ConfiguracaoDaApi {
     urlRedis: lerVariavelObrigatoria('REDIS_URL'),
     tokenDeVerificacaoWhatsapp: lerVariavelObrigatoria('WHATSAPP_TOKEN_VERIFICACAO'),
     segredoDoAppWhatsapp: lerVariavelObrigatoria('WHATSAPP_SEGREDO_APP'),
+    urlBanco: lerVariavelObrigatoria('DATABASE_URL'),
+    jwtSegredo: lerVariavelObrigatoria('JWT_SEGREDO'),
+    // 0 no desenvolvimento local (http://localhost); 1 em produção, com HTTPS.
+    cookieSeguro: lerInteiroOpcional('COOKIE_SEGURO', 0, 0, 1) === 1,
   };
 }

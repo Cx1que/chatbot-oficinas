@@ -16,12 +16,14 @@ Endpoints do back-end consumidos pelo painel (e o webhook, chamado pela Meta).
 
 | Fase | Endpoint | O que faz |
 |---|---|---|
-| MVP | `POST /auth/login` | E-mail e senha → tokens de acesso e de renovação. |
-| MVP | `POST /auth/refresh` | Renova o token de acesso. |
-| MVP | `POST /auth/logout` | Invalida o token de renovação. |
-| MVP | `POST /auth/esqueci-senha` | Inicia a recuperação de senha. |
-| MVP | `POST /auth/redefinir-senha` | Grava a nova senha. |
-| MVP | `GET /auth/me` | Dados do usuário logado e da oficina; o front monta o menu conforme o perfil. |
+| MVP | `POST /auth/login` | Corpo `{ email, senha }`. Sucesso: 200 com os dados públicos do usuário e os cookies `token_acesso` e `token_renovacao`. Qualquer falha: 401 "E-mail ou senha inválidos". ✅ #7 |
+| MVP | `POST /auth/refresh` | Lê o cookie `token_renovacao`, revoga-o e emite novos cookies (rotação); responde 200 com os dados públicos. Token reusado revoga todas as sessões do usuário. Falha: 401 e limpa os cookies. ✅ #7 |
+| MVP | `POST /auth/logout` | Revoga a sessão do cookie de renovação (se houver), limpa os cookies, 204. Idempotente. ✅ #7 |
+| MVP | `POST /auth/esqueci-senha` | Inicia a recuperação de senha. (#8) |
+| MVP | `POST /auth/redefinir-senha` | Grava a nova senha. (#8) |
+| MVP | `GET /auth/me` | Exige o cookie `token_acesso`. Dados do usuário logado e da oficina, relidos do banco; 401 se o usuário ou a oficina ficaram inativos. O front monta o menu conforme o perfil. ✅ #7 |
+
+Dados públicos do usuário: `{ id, nome, email, perfil, oficina: { id, nome } | null }`. Detalhes (cookies, validades, rotação): seção "Autenticação do painel" em `docs/arquitetura.md`.
 
 ## 3. Oficina e configurações
 

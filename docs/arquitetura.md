@@ -77,6 +77,24 @@ As regras de negócio ficam em `packages/core`, em funções que não sabem nada
 
 O bot nunca chama os endpoints da API por HTTP.
 
+## Autenticação do painel (issue #7)
+
+Login por e-mail e senha, com dois tokens em cookies. Regras em `packages/core/src/autenticacao`; a API (`apps/api/src/rotas/autenticacao.ts`) só chama o core.
+
+- **Token de acesso:** JWT HS256, válido por 15 minutos, assinado com `JWT_SEGREDO`. Conteúdo: `sub` (id do usuário), `oficinaId` (nulo para super_admin) e `perfil`. Validação só aceita HS256 (bloqueia `alg: none` e troca de algoritmo). Não dá para revogar um JWT, por isso a validade é curta.
+- **Token de renovação:** 32 bytes aleatórios (`randomBytes`), válido por 30 dias. O banco guarda **só o SHA-256** em `sessao_usuario.token_renovacao_hash`; o valor puro existe só no cookie. SHA-256 basta (sem scrypt) porque o token é longo e aleatório: não há o que adivinhar.
+  - **Rotação:** cada `POST /auth/refresh` revoga a sessão usada e cria outra, com novos 30 dias (janela deslizante: quem usa o painel ao menos uma vez a cada 30 dias não precisa logar de novo).
+  - **Detecção de reuso:** se chega um token já revogado, alguém está usando um token antigo (copiado ou roubado). Todas as sessões ativas do usuário são revogadas e a resposta é 401. A leitura da sessão usa `SELECT ... FOR UPDATE`: duas renovações simultâneas com o mesmo token são serializadas, e a segunda conta como reuso.
+  - A renovação também confere se o usuário e a oficina continuam ativos; se não, revoga a sessão.
+- **Senha:** scrypt do `node:crypto` (N=2^15, r=8, p=1, salt de 16 bytes, hash de 64 bytes), comparada com `timingSafeEqual`. Formato em `usuario.senha_hash`: `scrypt$N$r$p$saltBase64$hashBase64`. Os parâmetros ficam junto do hash: dá para endurecê-los depois sem invalidar as senhas antigas.
+- **Login sem vazar informação:** toda falha (e-mail inexistente, senha errada, usuário inativo, oficina inativa para dono/mecânico) responde 401 com a mesma mensagem, "E-mail ou senha inválidos". A senha é sempre conferida, inclusive contra um hash fictício quando o e-mail não existe, calculado na subida da API: o tempo de resposta é o mesmo nos dois casos. O e-mail é normalizado (trim + minúsculas) no login e no cadastro.
+- **Cookies:** `token_acesso` (path `/`, 15 min) e `token_renovacao` (path `/auth`, 30 dias: só chega ao refresh e ao logout). Os dois `httpOnly` e `SameSite=Strict`. `Secure` controlado por `COOKIE_SEGURO` (0 no desenvolvimento local, 1 em produção). As rotas leem o token **só do cookie**; o cabeçalho `Authorization` não é aceito.
+- **`exigirUsuarioAutenticado`:** preHandler do Fastify (`app.exigirUsuarioAutenticado`) que valida o token de acesso e preenche `requisicao.usuarioAutenticado` com `{ usuarioId, oficinaId, perfil }`. É a base do isolamento por oficina (#3): as rotas de negócio vão tirar o `oficinaId` daqui.
+- **`GET /auth/me`** relê o usuário do banco: se ele ou a oficina foram desativados, responde 401 mesmo com o JWT ainda válido. As outras rotas que usarem só o token passam a enxergar a desativação em até 15 minutos (quando o token expira e a renovação é recusada).
+- **Logs:** senha, tokens e hashes nunca são registrados. O reuso de token gera um aviso no log, sem o token.
+- **`sessao_usuario` não tem `oficina_id`:** a sessão pertence ao usuário (o super_admin nem tem oficina), não é dado de negócio da oficina.
+- **Cadastro de usuários:** enquanto não há tela, pelo terminal: `pnpm usuario:criar --nome "..." --email ... --perfil dono --oficina-id <uuid>`. A senha é pedida sem aparecer na tela (mínimo de 10 caracteres) e confirmada; nunca por argumento. A lógica (`criarUsuario`, `validarDadosDoNovoUsuario`) está no core, para o painel admin reaproveitar.
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria (ex.: `CanalDeMensagens`: receber e enviar), não com a Meta diretamente.

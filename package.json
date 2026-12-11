@@ -9,6 +9,7 @@
   "scripts": {
     "api:dev": "pnpm --filter @oficinabot/api dev",
     "worker:dev": "pnpm --filter @oficinabot/worker dev",
+    "usuario:criar": "pnpm --filter @oficinabot/api usuario:criar",
     "verificar-tipos": "tsc -p tsconfig.json",
     "testar": "node --env-file-if-exists=.env --test \"apps/*/src/**/*.test.ts\" \"packages/*/src/**/*.test.ts\"",
     "infra:subir": "docker compose up -d",

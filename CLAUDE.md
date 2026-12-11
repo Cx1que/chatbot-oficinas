@@ -19,6 +19,7 @@ Node.js + TypeScript, PostgreSQL, Redis + BullMQ, storage S3 (SeaweedFS local; o
 Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco/migrations`); a migração inicial deixa de fora o que é V2 (`orcamento`).
 
 - **API em Fastify.** Banco com o driver **`pg` e SQL escrito à mão** (sem ORM). Testes com **`node:test`** (`pnpm testar`).
+- **Login do painel:** JWT de acesso (15 min) e token de renovação opaco (30 dias, só o SHA-256 no banco, com rotação e detecção de reuso), ambos em cookies httpOnly `SameSite=Strict`; senha com scrypt. Rotas protegidas usam `app.exigirUsuarioAutenticado` e leem `requisicao.usuarioAutenticado`. Usuários são criados com `pnpm usuario:criar`. Detalhes em `docs/arquitetura.md`.
 - **Sem etapa de build:** o Node 24+ roda os `.ts` direto. Imports internos com extensão `.ts`; só sintaxe que apaga tipos (sem `enum`, `namespace` ou parameter properties). `pnpm verificar-tipos` roda o `tsc` só para checar.
 
 ## Arquitetura em uma página
