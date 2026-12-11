@@ -3,6 +3,7 @@
 Endpoints do back-end consumidos pelo painel (e o webhook, chamado pela Meta).
 
 - O `oficina_id` vem sempre do token de login, nunca da URL ou do corpo.
+- Rotas de oficina: 401 sem login, 403 se o perfil não pode usar a rota (o super_admin ainda não acessa rotas de oficina), 404 para recurso inexistente, de outra oficina ou com id que não é UUID. Regras e checklist: seção "Isolamento por oficina" em `docs/arquitetura.md`.
 - O bot (worker) **não** chama esses endpoints por HTTP: usa as mesmas funções da camada de serviço (`packages/core`), para a regra de negócio ficar num lugar só.
 
 ## 1. Webhook do WhatsApp (público, chamado pela Meta)
@@ -29,8 +30,8 @@ Dados públicos do usuário: `{ id, nome, email, perfil, oficina: { id, nome } |
 
 | Fase | Endpoint | O que faz |
 |---|---|---|
-| MVP | `GET /oficina` | Dados da oficina. |
-| MVP | `PATCH /oficina` | Edita nome, endereço e formas de pagamento. |
+| MVP | `GET /oficina` | Dados da oficina do usuário (dono e mecânico): id, nome, nicho, endereco, formasPagamento, capacidadeAtendimentosSimultaneos, botAtivo. Sem os campos do WhatsApp. ✅ #3 |
+| MVP | `PATCH /oficina` | Edita nome, endereço e formas de pagamento (só dono). Campo ausente não muda; `null` apaga endereço ou formas de pagamento. Campo fora desses três ou nome vazio: 400. Responde os dados atualizados. ✅ #3 |
 | MVP | `PATCH /oficina/bot` | Pausa ou reativa o bot. |
 | MVP | `GET /oficina/horarios-funcionamento` | Horários da semana. |
 | MVP | `PUT /oficina/horarios-funcionamento` | Substitui a semana inteira de uma vez (apaga e regrava numa transação). |
@@ -72,7 +73,7 @@ Dados públicos do usuário: `{ id, nome, email, perfil, oficina: { id, nome } |
 | Fase | Endpoint | O que faz |
 |---|---|---|
 | MVP | `GET /clientes?busca=` | Busca por nome ou telefone, paginada. |
-| MVP | `GET /clientes/:id` | Detalhe com veículos (o histórico completo entra na V2). |
+| MVP | `GET /clientes/:id` | Detalhe com veículos (dono e mecânico): id, nome, telefoneWhatsapp, criadoEm e veiculos (id, modelo, ano, placa). Anonimizado: nome, telefone e placa nulos. Outra oficina, inexistente ou id inválido: 404. O histórico completo entra na V2. ✅ #3 |
 | MVP | `PATCH /clientes/:id` | Corrige o nome. |
 | MVP | `POST /clientes/:id/veiculos` | Adiciona veículo. |
 | MVP | `PATCH /veiculos/:id` | Edita veículo. |
