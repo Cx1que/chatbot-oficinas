@@ -1,6 +1,6 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
-import { atualizarStatusDeEntrega, registrarMensagemRecebida } from '@oficinabot/core';
-import { extrairEventosDoWebhook } from '@oficinabot/whatsapp';
+import { atualizarStatusDeEntrega, marcarRespostaDecidida, registrarMensagemRecebida } from '@oficinabot/core';
+import { extrairEventosDoWebhook, type EventoMensagemRecebida } from '@oficinabot/whatsapp';
 import type { ResponderMensagem } from './responder-mensagem.ts';
 
 export interface ResumoProcessamentoWebhook {
@@ -8,8 +8,26 @@ export interface ResumoProcessamentoWebhook {
   mensagensDuplicadas: number;
   mensagensDeOficinaDesconhecida: number;
   respostasEnfileiradas: number;
+  /** Duplicadas cuja resposta não tinha sido decidida (ex.: o enfileiramento falhou antes). */
+  respostasRetomadas: number;
   statusAtualizados: number;
   statusIgnorados: number;
+}
+
+/**
+ * Decide a resposta (enfileira ou decide não responder) e só então marca a decisão
+ * no banco. Se o enfileiramento lançar erro, a decisão fica pendente e o erro sobe:
+ * o BullMQ repete o job do webhook e a mensagem, agora duplicada, é decidida de novo.
+ * O jobId determinístico impede que isso gere duas respostas.
+ */
+async function decidirResposta(
+  pool: PoolDeConexoes,
+  responderMensagem: ResponderMensagem | undefined,
+  mensagemRegistrada: { evento: EventoMensagemRecebida; oficinaId: string; conversaId: string; mensagemId: string },
+): Promise<boolean> {
+  const enfileirou = responderMensagem ? await responderMensagem(mensagemRegistrada) : false;
+  await marcarRespostaDecidida(pool, mensagemRegistrada.oficinaId, mensagemRegistrada.mensagemId);
+  return enfileirou;
 }
 
 /**
@@ -19,8 +37,9 @@ export interface ResumoProcessamentoWebhook {
  * Pode rodar de novo para o mesmo payload (retentativa do BullMQ ou reenvio
  * da Meta) sem gravar nada em dobro.
  *
- * responderMensagem só é chamado para mensagem "registrada": duplicada ou de
- * oficina desconhecida nunca gera resposta. Sem ele, o worker só grava.
+ * responderMensagem é chamado para mensagem "registrada" e para "duplicada" com
+ * resposta ainda pendente; duplicada já decidida e oficina desconhecida nunca
+ * geram resposta. Sem ele, o worker só grava (e marca a decisão de não responder).
  */
 export async function processarWebhookWhatsapp(
   pool: PoolDeConexoes,
@@ -32,6 +51,7 @@ export async function processarWebhookWhatsapp(
     mensagensDuplicadas: 0,
     mensagensDeOficinaDesconhecida: 0,
     respostasEnfileiradas: 0,
+    respostasRetomadas: 0,
     statusAtualizados: 0,
     statusIgnorados: 0,
   };
@@ -41,22 +61,27 @@ export async function processarWebhookWhatsapp(
       const resultado = await registrarMensagemRecebida(pool, evento);
       switch (resultado.situacao) {
         case 'registrada':
-          resumo.mensagensRegistradas += 1;
-          if (
-            responderMensagem &&
-            (await responderMensagem({
-              evento,
-              oficinaId: resultado.oficinaId,
-              conversaId: resultado.conversaId,
-              mensagemId: resultado.mensagemId,
-            }))
-          ) {
+        case 'duplicada': {
+          if (resultado.situacao === 'registrada') {
+            resumo.mensagensRegistradas += 1;
+          } else {
+            resumo.mensagensDuplicadas += 1;
+            if (!resultado.respostaPendente) {
+              break;
+            }
+            resumo.respostasRetomadas += 1;
+          }
+          const enfileirou = await decidirResposta(pool, responderMensagem, {
+            evento,
+            oficinaId: resultado.oficinaId,
+            conversaId: resultado.conversaId,
+            mensagemId: resultado.mensagemId,
+          });
+          if (enfileirou) {
             resumo.respostasEnfileiradas += 1;
           }
           break;
-        case 'duplicada':
-          resumo.mensagensDuplicadas += 1;
-          break;
+        }
         case 'oficina_nao_encontrada':
           resumo.mensagensDeOficinaDesconhecida += 1;
           console.warn(`Mensagem para phone_number_id sem oficina ativa: ${evento.phoneNumberId}`);
