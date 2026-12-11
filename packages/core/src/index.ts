@@ -1,4 +1,5 @@
 export {
+  marcarRespostaDecidida,
   registrarMensagemRecebida,
   type DadosMensagemRecebida,
   type ResultadoRegistroMensagem,

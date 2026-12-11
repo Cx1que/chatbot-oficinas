@@ -12,7 +12,15 @@ export interface DadosMensagemRecebida {
 
 export type ResultadoRegistroMensagem =
   | { situacao: 'registrada'; oficinaId: string; clienteId: string; conversaId: string; mensagemId: string }
-  | { situacao: 'duplicada' }
+  | {
+      situacao: 'duplicada';
+      /** A decisão de resposta ainda não foi marcada (resposta_decidida_em nulo). */
+      respostaPendente: boolean;
+      oficinaId: string;
+      clienteId: string;
+      conversaId: string;
+      mensagemId: string;
+    }
   | { situacao: 'oficina_nao_encontrada' };
 
 /**
@@ -20,7 +28,10 @@ export type ResultadoRegistroMensagem =
  *
  * Idempotente: a mesma whatsapp_message_id é gravada uma vez só, mesmo com o
  * webhook repetido pela Meta ou com dois jobs iguais rodando ao mesmo tempo.
- * O chamador só deve reagir (responder, notificar) quando a situação for "registrada".
+ *
+ * O chamador decide a resposta quando a situação for "registrada" ou "duplicada"
+ * com respostaPendente (a decisão anterior não chegou a ser marcada, por exemplo
+ * porque o enfileiramento falhou), e marca a decisão com marcarRespostaDecidida.
  */
 export async function registrarMensagemRecebida(
   pool: PoolDeConexoes,
@@ -38,8 +49,9 @@ export async function registrarMensagemRecebida(
       `${oficinaId}:${mensagem.telefoneWhatsapp}`,
     ]);
 
-    if (await mensagemJaRegistrada(conexao, mensagem.whatsappMessageId)) {
-      return { situacao: 'duplicada' };
+    const mensagemExistente = await buscarMensagemJaRegistrada(conexao, oficinaId, mensagem.whatsappMessageId);
+    if (mensagemExistente) {
+      return mensagemExistente;
     }
 
     const clienteId = await obterOuCriarCliente(conexao, oficinaId, mensagem.telefoneWhatsapp, mensagem.nomePerfil);
@@ -56,7 +68,12 @@ export async function registrarMensagemRecebida(
     );
     const mensagemInserida = resultadoInsercao.rows[0];
     if (!mensagemInserida) {
-      return { situacao: 'duplicada' };
+      // Gravada por outro processo entre a checagem e o INSERT: devolve a que ficou.
+      const mensagemGravadaPorOutro = await buscarMensagemJaRegistrada(conexao, oficinaId, mensagem.whatsappMessageId);
+      if (!mensagemGravadaPorOutro) {
+        throw new Error(`Mensagem ${mensagem.whatsappMessageId} em conflito, mas não encontrada`);
+      }
+      return mensagemGravadaPorOutro;
     }
 
     await atualizarJanelaDaConversa(conexao, conversaId, mensagem.recebidaEm);
@@ -76,8 +93,59 @@ async function buscarOficinaAtivaPeloPhoneNumberId(
   return resultado.rows[0]?.id ?? null;
 }
 
-async function mensagemJaRegistrada(conexao: ConexaoDoBanco, whatsappMessageId: string): Promise<boolean> {
-  const resultado = await conexao.query('SELECT 1 FROM mensagem WHERE whatsapp_message_id = $1', [whatsappMessageId]);
+/**
+ * A mensagem já gravada, com o que o worker precisa para retomar a resposta.
+ * Só uma mensagem de entrada desta oficina pode ter resposta pendente.
+ */
+async function buscarMensagemJaRegistrada(
+  conexao: ConexaoDoBanco,
+  oficinaId: string,
+  whatsappMessageId: string,
+): Promise<Extract<ResultadoRegistroMensagem, { situacao: 'duplicada' }> | null> {
+  const resultado = await conexao.query<{
+    mensagem_id: string;
+    oficina_id: string;
+    conversa_id: string;
+    cliente_id: string;
+    direcao: 'entrada' | 'saida';
+    resposta_decidida_em: Date | null;
+  }>(
+    `SELECT mensagem.id AS mensagem_id, mensagem.oficina_id, mensagem.conversa_id, conversa.cliente_id,
+            mensagem.direcao, mensagem.resposta_decidida_em
+     FROM mensagem
+     JOIN conversa ON conversa.id = mensagem.conversa_id
+     WHERE mensagem.whatsapp_message_id = $1`,
+    [whatsappMessageId],
+  );
+  const existente = resultado.rows[0];
+  if (!existente) {
+    return null;
+  }
+  return {
+    situacao: 'duplicada',
+    respostaPendente: existente.direcao === 'entrada' && existente.oficina_id === oficinaId && existente.resposta_decidida_em === null,
+    oficinaId: existente.oficina_id,
+    clienteId: existente.cliente_id,
+    conversaId: existente.conversa_id,
+    mensagemId: existente.mensagem_id,
+  };
+}
+
+/**
+ * Marca que a resposta à mensagem recebida foi decidida (enfileirada, ou decidido
+ * não responder). Depois disso, uma repetição do webhook não decide de novo.
+ * Devolve false se a mensagem não é desta oficina ou já estava marcada.
+ */
+export async function marcarRespostaDecidida(
+  executor: PoolDeConexoes | ConexaoDoBanco,
+  oficinaId: string,
+  mensagemId: string,
+): Promise<boolean> {
+  const resultado = await executor.query(
+    `UPDATE mensagem SET resposta_decidida_em = now()
+     WHERE oficina_id = $1 AND id = $2 AND direcao = 'entrada' AND resposta_decidida_em IS NULL`,
+    [oficinaId, mensagemId],
+  );
   return (resultado.rowCount ?? 0) > 0;
 }
 
