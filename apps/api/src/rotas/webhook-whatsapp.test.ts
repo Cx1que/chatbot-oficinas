@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
+import { criarPoolDeConexoes } from '@oficinabot/banco';
 import { calcularAssinaturaDoWebhook, type DadosJobWebhookWhatsapp } from '@oficinabot/whatsapp';
 import { construirApp } from '../app.ts';
 
@@ -10,10 +11,14 @@ const TOKEN_DE_VERIFICACAO = 'token-de-teste';
 const SEGREDO_DO_APP = 'segredo-de-teste';
 const CORPO_WEBHOOK = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
 
+// As rotas do webhook não usam o banco: o pool nunca chega a abrir conexão.
+const POOL_NAO_USADO = criarPoolDeConexoes('postgres://nao-usado:nao-usado@localhost:1/nao-usado');
+
 function construirAppDeTeste(enfileirarWebhook: (dadosJob: DadosJobWebhookWhatsapp) => Promise<void>) {
   return construirApp({
     logger: false,
     webhookWhatsapp: { tokenDeVerificacao: TOKEN_DE_VERIFICACAO, segredoDoApp: SEGREDO_DO_APP, enfileirarWebhook },
+    autenticacao: { pool: POOL_NAO_USADO, jwtSegredo: 'segredo-jwt-de-teste', cookieSeguro: false },
   });
 }
 
