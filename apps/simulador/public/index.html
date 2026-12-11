@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador do WhatsApp · OficinaBot</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <main class="simulador">
+    <aside class="painel-lateral">
+      <h1>Simulador do WhatsApp</h1>
+      <p class="aviso-desenvolvimento">Ferramenta de desenvolvimento. Nada aqui passa pela Meta.</p>
+
+      <label for="campo-phone-number-id">phone_number_id da oficina</label>
+      <input id="campo-phone-number-id" autocomplete="off" placeholder="ex.: simulador-oficina-1">
+      <p class="ajuda">Precisa estar gravado em <code>oficina.whatsapp_phone_number_id</code> de uma oficina ativa.</p>
+
+      <label for="campo-telefone">Telefone do cliente (wa_id)</label>
+      <input id="campo-telefone" autocomplete="off" inputmode="numeric" placeholder="5511999990000">
+
+      <label for="campo-nome">Nome do perfil do cliente</label>
+      <input id="campo-nome" autocomplete="off" placeholder="Cliente do simulador">
+
+      <label class="opcao">
+        <input type="checkbox" id="opcao-status-automaticos" checked>
+        Simular status de entrega (enviada, entregue, lida)
+      </label>
+
+      <button type="button" id="botao-limpar" class="botao-secundario">Limpar conversa</button>
+
+      <p class="ajuda" id="texto-webhook"></p>
+      <p class="ajuda">Com <code>WORKER_RESPOSTA_ECO=1</code>, digite <code>botoes</code> ou <code>lista</code> para ver mensagens interativas.</p>
+    </aside>
+
+    <section class="conversa" aria-label="Conversa">
+      <header class="cabecalho-conversa">
+        <span id="titulo-conversa">Conversa</span>
+        <span id="estado-conexao" class="estado-conexao">conectando…</span>
+      </header>
+      <ol id="lista-de-mensagens" class="lista-de-mensagens"></ol>
+      <form id="formulario-envio" class="formulario-envio">
+        <input id="campo-mensagem" autocomplete="off" placeholder="Digite uma mensagem como cliente" aria-label="Mensagem">
+        <button type="submit">Enviar</button>
+      </form>
+    </section>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
