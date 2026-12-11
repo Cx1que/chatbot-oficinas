@@ -8,6 +8,8 @@ export interface EventoMensagemRecebida {
   whatsappMessageId: string;
   tipo: string; // text, interactive, button, image, audio...
   conteudoTexto: string | null;
+  /** Id do botão ou da linha da lista clicada (o título vai em conteudoTexto); null nos outros tipos. */
+  idDaOpcaoEscolhida: string | null;
   recebidaEm: Date;
 }
 
@@ -96,6 +98,7 @@ function converterMensagem(
     whatsappMessageId: mensagemMeta.id,
     tipo: mensagemMeta.type,
     conteudoTexto: extrairTextoDaMensagem(mensagemMeta),
+    idDaOpcaoEscolhida: extrairIdDaOpcaoEscolhida(mensagemMeta),
     recebidaEm: converterTimestampMeta(mensagemMeta.timestamp),
   };
 }
@@ -108,6 +111,17 @@ function extrairTextoDaMensagem(mensagemMeta: MensagemMeta): string | null {
       return mensagemMeta.interactive?.button_reply?.title ?? mensagemMeta.interactive?.list_reply?.title ?? null;
     case 'button':
       return mensagemMeta.button?.text ?? null;
+    default:
+      return null;
+  }
+}
+
+function extrairIdDaOpcaoEscolhida(mensagemMeta: MensagemMeta): string | null {
+  switch (mensagemMeta.type) {
+    case 'interactive':
+      return mensagemMeta.interactive?.button_reply?.id ?? mensagemMeta.interactive?.list_reply?.id ?? null;
+    case 'button':
+      return mensagemMeta.button?.payload ?? null;
     default:
       return null;
   }

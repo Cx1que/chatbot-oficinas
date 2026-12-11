@@ -1,5 +1,8 @@
-// Contrato da fila entre a API (produtora) e o worker (consumidor).
+import type { ConteudoDaMensagem, DestinoDaMensagem } from './envio/tipos-envio.ts';
 
+// Contratos das filas do WhatsApp.
+
+// Webhook: a API (produtora) enfileira, o worker (consumidor) processa.
 export const NOME_FILA_WEBHOOK_WHATSAPP = 'webhook-whatsapp';
 
 export interface DadosJobWebhookWhatsapp {
@@ -7,4 +10,27 @@ export interface DadosJobWebhookWhatsapp {
   payload: unknown;
   /** ISO 8601. Momento em que a API recebeu o webhook. */
   recebidoEm: string;
+}
+
+// Envio: o worker enfileira a resposta ao processar o webhook e outro consumidor
+// do worker envia. Fila separada: falha ou lentidão da Meta não segura o
+// processamento das mensagens recebidas, e o envio tem as próprias tentativas.
+export const NOME_FILA_ENVIO_WHATSAPP = 'envio-whatsapp';
+
+export interface DadosJobEnvioWhatsapp {
+  oficinaId: string;
+  conversaId: string;
+  destino: DestinoDaMensagem;
+  conteudo: ConteudoDaMensagem;
+  /** Id (em `mensagem`) da mensagem recebida que originou esta resposta. */
+  mensagemRecebidaId: string;
+}
+
+/**
+ * jobId determinístico: a mesma mensagem recebida gera no máximo um job de resposta
+ * enquanto o job estiver guardado no Redis, mesmo se o webhook for reprocessado.
+ * Com hífen, não dois-pontos: o BullMQ recusa ":" em ids personalizados.
+ */
+export function gerarIdDoJobDeResposta(mensagemRecebidaId: string): string {
+  return `resposta-${mensagemRecebidaId}`;
 }
