@@ -26,7 +26,8 @@ Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco
 
 - `POST /webhooks/whatsapp` valida a assinatura, **enfileira e responde 200 na hora**. O worker processa depois.
 - **Idempotência:** `mensagem.whatsapp_message_id` é `UNIQUE`; webhook repetido não gera resposta duplicada.
-- **Multi-tenant:** toda tabela de negócio tem `oficina_id`. No painel ele vem **do token**, nunca da URL ou do corpo. No bot vem do `phone_number_id` do webhook. Toda rota de negócio segue o checklist "Como escrever uma rota de negócio" em `docs/arquitetura.md` (`app.exigirAcessoDaOficina`, `obterOficinaIdDaRequisicao`, `oficinaId` primeiro no core, 404 para outra oficina, teste de isolamento).
+- **Multi-tenant:** toda tabela de negócio tem `oficina_id`. No painel ele vem **do token**, nunca da URL ou do corpo. No bot vem do `phone_number_id` do webhook. Toda rota de negócio segue o checklist "Como escrever uma rota de negócio" em `docs/arquitetura.md` (`app.exigirAcessoDaOficina`, `obterOficinaIdDaRequisicao`, 404 para outra oficina, teste de isolamento).
+- **Assinatura das funções do core:** `(pool ou conexão do banco, oficinaId quando for dado de oficina, ...demais dados)`.
 - **Camada de serviço compartilhada** (`packages/core`): a API e o bot chamam as mesmas funções. O bot nunca chama os endpoints por HTTP.
 - **Canal de mensagens trocável:** o bot fala com uma interface própria. Hoje, um **simulador local** de WhatsApp; depois, o adaptador da Cloud API.
 - **Economia de mensagens:** debounce das mensagens picadas, uma resposta completa por vez, botões e listas, ignorar "ok"/figurinhas, limite de respostas do bot por conversa, bot pausado quando um humano assume.

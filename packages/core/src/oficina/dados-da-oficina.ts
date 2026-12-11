@@ -1,7 +1,7 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
 import { ErroDeValidacao } from '../autenticacao/criar-usuario.ts';
 
-// Isolamento por oficina: toda função recebe o oficinaId primeiro e filtra por ele no SQL.
+// Isolamento por oficina: toda função tem a assinatura (pool, oficinaId, ...) e filtra pelo oficinaId no SQL.
 // Os campos de conexão com o WhatsApp não saem daqui.
 
 export interface DadosDaOficina {
@@ -33,7 +33,7 @@ interface LinhaOficina {
 
 const COLUNAS_PUBLICAS = 'id, nome, nicho, endereco, formas_pagamento, capacidade_atendimentos_simultaneos, bot_ativo';
 
-export async function buscarDadosDaOficina(oficinaId: string, pool: PoolDeConexoes): Promise<DadosDaOficina | null> {
+export async function buscarDadosDaOficina(pool: PoolDeConexoes, oficinaId: string): Promise<DadosDaOficina | null> {
   const resultado = await pool.query<LinhaOficina>(`SELECT ${COLUNAS_PUBLICAS} FROM oficina WHERE id = $1`, [oficinaId]);
   return resultado.rows[0] ? paraDadosDaOficina(resultado.rows[0]) : null;
 }
@@ -43,8 +43,8 @@ export async function buscarDadosDaOficina(oficinaId: string, pool: PoolDeConexo
  * ou null se a oficina não existe. Lança ErroDeValidacao se o nome ficar vazio.
  */
 export async function atualizarDadosDaOficina(
-  oficinaId: string,
   pool: PoolDeConexoes,
+  oficinaId: string,
   alteracoes: AlteracoesDaOficina,
 ): Promise<DadosDaOficina | null> {
   const nome = alteracoes.nome?.trim();

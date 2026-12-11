@@ -5,7 +5,7 @@ import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
 import { buscarClienteComVeiculos } from './clientes/buscar-cliente.ts';
 import { atualizarDadosDaOficina, buscarDadosDaOficina } from './oficina/dados-da-oficina.ts';
 
-// As funções do core recebem o oficinaId primeiro e filtram por ele no SQL:
+// As funções do core recebem (pool, oficinaId, ...) e filtram pelo oficinaId no SQL:
 // com o oficinaId de outra oficina, não leem nem alteram nada.
 describe('isolamento por oficina no core', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não definida' }, () => {
   const sufixoUnico = randomUUID();
@@ -39,8 +39,8 @@ describe('isolamento por oficina no core', { skip: !process.env.DATABASE_URL && 
   });
 
   it('buscarClienteComVeiculos só encontra o cliente com o oficinaId dono dele', async () => {
-    const pelaOficinaA = await buscarClienteComVeiculos(oficinaAId, pool, clienteAId);
-    const pelaOficinaB = await buscarClienteComVeiculos(oficinaBId, pool, clienteAId);
+    const pelaOficinaA = await buscarClienteComVeiculos(pool, oficinaAId, clienteAId);
+    const pelaOficinaB = await buscarClienteComVeiculos(pool, oficinaBId, clienteAId);
 
     assert.equal(pelaOficinaA?.id, clienteAId);
     assert.equal(pelaOficinaA?.veiculos.length, 1);
@@ -48,24 +48,24 @@ describe('isolamento por oficina no core', { skip: !process.env.DATABASE_URL && 
   });
 
   it('buscarClienteComVeiculos devolve null para id que não é UUID, sem erro do Postgres', async () => {
-    assert.equal(await buscarClienteComVeiculos(oficinaAId, pool, 'nao-e-uuid'), null);
+    assert.equal(await buscarClienteComVeiculos(pool, oficinaAId, 'nao-e-uuid'), null);
   });
 
   it('buscarDadosDaOficina devolve só a oficina pedida', async () => {
-    assert.equal((await buscarDadosDaOficina(oficinaAId, pool))?.id, oficinaAId);
-    assert.equal((await buscarDadosDaOficina(oficinaBId, pool))?.id, oficinaBId);
-    assert.equal(await buscarDadosDaOficina(randomUUID(), pool), null);
+    assert.equal((await buscarDadosDaOficina(pool, oficinaAId))?.id, oficinaAId);
+    assert.equal((await buscarDadosDaOficina(pool, oficinaBId))?.id, oficinaBId);
+    assert.equal(await buscarDadosDaOficina(pool, randomUUID()), null);
   });
 
   it('atualizarDadosDaOficina altera só a oficina do oficinaId e mais nenhuma', async () => {
-    const oficinaBAntes = await buscarDadosDaOficina(oficinaBId, pool);
+    const oficinaBAntes = await buscarDadosDaOficina(pool, oficinaBId);
 
-    const oficinaAAtualizada = await atualizarDadosDaOficina(oficinaAId, pool, { nome: `Core A nova ${sufixoUnico}` });
-    const oficinaInexistente = await atualizarDadosDaOficina(randomUUID(), pool, { nome: 'Não deve gravar' });
+    const oficinaAAtualizada = await atualizarDadosDaOficina(pool, oficinaAId, { nome: `Core A nova ${sufixoUnico}` });
+    const oficinaInexistente = await atualizarDadosDaOficina(pool, randomUUID(), { nome: 'Não deve gravar' });
 
     assert.equal(oficinaAAtualizada?.nome, `Core A nova ${sufixoUnico}`);
     assert.equal(oficinaInexistente, null);
-    assert.deepEqual(await buscarDadosDaOficina(oficinaBId, pool), oficinaBAntes);
+    assert.deepEqual(await buscarDadosDaOficina(pool, oficinaBId), oficinaBAntes);
     const resultado = await pool.query(`SELECT count(*)::int AS total FROM oficina WHERE nome = 'Não deve gravar'`);
     assert.equal(resultado.rows[0].total, 0);
   });
