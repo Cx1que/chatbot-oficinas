@@ -2,5 +2,14 @@
   "name": "@oficinabot/simulador",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --watch src/index.ts",
+    "iniciar": "node --env-file-if-exists=../../.env src/index.ts"
+  },
+  "dependencies": {
+    "@oficinabot/configuracao": "workspace:*",
+    "@oficinabot/whatsapp": "workspace:*",
+    "fastify": "^5.12.8"
+  }
 }

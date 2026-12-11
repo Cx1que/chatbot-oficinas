@@ -29,12 +29,13 @@ describe('extrairEventosDoWebhook', () => {
         whatsappMessageId: 'wamid.1',
         tipo: 'text',
         conteudoTexto: 'Oi',
+        idDaOpcaoEscolhida: null,
         recebidaEm: new Date(1796857580 * 1000),
       },
     ]);
   });
 
-  it('usa o título do botão e da lista como texto das respostas interativas', () => {
+  it('usa o título do botão e da lista como texto e guarda o id da opção escolhida', () => {
     const payload = montarPayload({
       metadata: METADADOS,
       messages: [
@@ -43,10 +44,13 @@ describe('extrairEventosDoWebhook', () => {
       ],
     });
 
-    const textos = extrairEventosDoWebhook(payload).map((evento) =>
-      evento.tipoEvento === 'mensagem_recebida' ? evento.conteudoTexto : null,
+    const textosEIds = extrairEventosDoWebhook(payload).map((evento) =>
+      evento.tipoEvento === 'mensagem_recebida' ? [evento.conteudoTexto, evento.idDaOpcaoEscolhida] : null,
     );
-    assert.deepEqual(textos, ['Agendar', 'Alinhamento']);
+    assert.deepEqual(textosEIds, [
+      ['Agendar', 'agendar'],
+      ['Alinhamento', 'srv'],
+    ]);
   });
 
   it('traduz os status de entrega e ignora status desconhecidos', () => {

@@ -224,7 +224,17 @@ importers:
 
   apps/painel: {}
 
-  apps/simulador: {}
+  apps/simulador:
+    dependencies:
+      '@oficinabot/configuracao':
+        specifier: workspace:*
+        version: link:../../packages/configuracao
+      '@oficinabot/whatsapp':
+        specifier: workspace:*
+        version: link:../../packages/whatsapp
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
 
   apps/worker:
     dependencies:

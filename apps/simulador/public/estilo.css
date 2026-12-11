@@ -1,0 +1,119 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #d9dbd5;
+  color: #111b21;
+}
+
+.simulador {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  height: 100vh;
+  max-width: 1100px;
+  margin: 0 auto;
+  background: #fff;
+}
+
+.painel-lateral {
+  padding: 16px;
+  border-right: 1px solid #e0e0e0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.painel-lateral h1 { font-size: 18px; margin: 0 0 4px; }
+.painel-lateral label { font-size: 13px; font-weight: 600; margin-top: 8px; }
+.painel-lateral input:not([type="checkbox"]) { padding: 8px; border: 1px solid #c8c8c8; border-radius: 6px; font-size: 14px; }
+.painel-lateral .opcao { font-weight: 400; display: flex; gap: 6px; align-items: flex-start; }
+.aviso-desenvolvimento { font-size: 12px; background: #fff4cc; padding: 6px 8px; border-radius: 6px; margin: 0; }
+.ajuda { font-size: 12px; color: #54656f; margin: 2px 0; }
+.ajuda code { font-size: 11px; }
+
+.botao-secundario {
+  margin-top: 12px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.conversa { display: flex; flex-direction: column; min-height: 0; background: #efeae2; }
+
+.cabecalho-conversa {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #f0f2f5;
+  border-bottom: 1px solid #e0e0e0;
+  font-weight: 600;
+}
+
+.estado-conexao { font-size: 12px; font-weight: 400; color: #54656f; }
+.estado-conexao.desconectado { color: #c0392b; }
+
+.lista-de-mensagens {
+  list-style: none;
+  margin: 0;
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mensagem {
+  max-width: 70%;
+  padding: 6px 10px 4px;
+  border-radius: 8px;
+  box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+/* Cliente à direita (como no celular de quem simula); bot à esquerda. */
+.mensagem.do-cliente { align-self: flex-end; background: #d9fdd3; }
+.mensagem.do-bot { align-self: flex-start; background: #fff; }
+.mensagem.com-erro { border: 1px solid #c0392b; }
+
+.rodape-mensagem { font-size: 11px; color: #667781; text-align: right; margin-top: 2px; }
+.status-entrega.lida { color: #53bdeb; }
+.erro-webhook { font-size: 12px; color: #c0392b; margin-top: 4px; white-space: normal; }
+
+.botoes-da-mensagem, .linhas-da-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.botao-interativo {
+  background: #fff;
+  border: none;
+  border-top: 1px solid #e9edef;
+  color: #027eb5;
+  padding: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.botao-interativo:hover { background: #f5f6f6; }
+
+.titulo-secao { font-size: 12px; color: #008069; font-weight: 600; margin-top: 6px; }
+.linha-da-lista { text-align: left; }
+.descricao-linha { display: block; font-size: 12px; color: #667781; }
+
+.formulario-envio { display: flex; gap: 8px; padding: 10px 16px; background: #f0f2f5; }
+.formulario-envio input { flex: 1; padding: 10px 12px; border: none; border-radius: 8px; font-size: 15px; }
+.formulario-envio button { padding: 0 18px; border: none; border-radius: 8px; background: #008069; color: #fff; font-size: 15px; cursor: pointer; }
+
+@media (max-width: 720px) {
+  .simulador { grid-template-columns: 1fr; height: auto; }
+  .conversa { height: 80vh; }
+}

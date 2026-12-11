@@ -123,12 +123,33 @@ Cada oficina só enxerga e altera os próprios dados. No bot, a oficina vem do `
 
 ## Canal de mensagens trocável e simulador
 
-O bot fala com uma interface própria (ex.: `CanalDeMensagens`: receber e enviar), não com a Meta diretamente.
+O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.
 
-- **Agora:** um simulador local, uma tela de chat no navegador que envia ao webhook JSON no mesmo formato da Meta e mostra as respostas do bot. Também serve para demonstrar o produto para as oficinas.
-- **Depois:** o adaptador da WhatsApp Cloud API, trocado por configuração.
+### Envio de mensagens (issue #78)
 
-Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.
+- **`CanalDeMensagens`** (`packages/whatsapp/src/envio`): `enviarTexto`, `enviarBotoes` e `enviarLista`, cada um com `destino = { phoneNumberId, telefoneWhatsapp }` e devolvendo `{ whatsappMessageId }`.
+- **Corpo no formato exato da Cloud API** (`montarCorpoDeTexto`, `montarCorpoDeBotoes`, `montarCorpoDeLista`), com os limites da documentação oficial conferidos antes do envio (`ErroDeLimiteDoWhatsapp`): texto até 4096 caracteres; botões de 1 a 3, título até 20, id até 256, ids e títulos únicos, corpo até 1024; lista com até 10 seções e 10 linhas no total, título de linha e de seção até 24, descrição até 72, id da linha até 200 (únicos), texto do botão até 20, corpo até 4096.
+- **Adaptador único** (`criarCanalHttpDaCloudApi`): `POST {WHATSAPP_API_URL}/{phoneNumberId}/messages` com `Authorization: Bearer {WHATSAPP_TOKEN_ACESSO}`, lendo `messages[0].id`. No desenvolvimento a URL aponta para o simulador; em produção, para `https://graph.facebook.com/<versão>` com o token real. **Não existe adaptador separado** para a Meta ou para o simulador: só a configuração muda. Erro HTTP vira `ErroDeEnvioDoWhatsapp` com o status e a mensagem da Meta, nunca o token.
+- **Fila `envio-whatsapp`**, separada da fila do webhook: falha ou lentidão da Meta não segura o processamento das mensagens recebidas, e o envio tem as próprias tentativas (5, com espera exponencial). O job leva `oficinaId`, `conversaId`, `destino`, `conteudo` (texto, botões ou lista) e o id da mensagem recebida que originou a resposta.
+- **Idempotência:** o worker só enfileira resposta quando `registrarMensagemRecebida` devolve `registrada` (duplicada ou oficina desconhecida não responde). O `jobId` é determinístico, `resposta-<id da mensagem recebida>` (hífen: o BullMQ recusa `:` em ids próprios), e o job concluído fica guardado por 24h: nesse período a mesma mensagem não gera um segundo job.
+- **Processador do envio**, nesta ordem: (1) confere a janela de 24h da conversa (`janelaDeAtendimentoEstaAberta`); fechada, não envia (fora da janela só template aprovado, que ainda não existe), registra um aviso e conclui o job sem erro; (2) envia pelo `CanalDeMensagens`; (3) grava em `mensagem` com `registrarMensagemEnviada(pool, oficinaId, ...)`: direção `saida`, autor `bot`, o `whatsapp_message_id` devolvido, tipo, texto (o corpo, para botões e lista), `categoria_cobranca = 'servico'` e `status_entrega = 'enviada'` (o status "sent" da Meta pode chegar antes da gravação terminar).
+- **Resposta provisória (eco)**, só para desenvolvimento, com `WORKER_RESPOSTA_ECO=1` (`apps/worker/src/resposta-eco.ts`): "botoes" responde com 3 botões, "lista" com uma lista, clique responde "Você escolheu: <título> (id: <id>)" e o resto, "Recebi: <texto>". Desligada (padrão), o worker só grava. **Sai com o menu do bot na #10.**
+
+### Simulador do WhatsApp (`apps/simulador`, só desenvolvimento)
+
+Faz os dois papéis da Meta, tudo em memória, escutando só em `127.0.0.1`:
+
+- **Imita a Cloud API:** `POST /v23.0/:phoneNumberId/messages` confere o Bearer (`WHATSAPP_TOKEN_ACESSO`), valida o corpo, gera `wamid.simulador-<uuid>` e responde como a Meta (`messaging_product`, `contacts`, `messages[0].id`).
+- **Imita os webhooks da Meta:** a página pede ao servidor, e **o servidor** monta o payload no formato exato da Meta, assina com `WHATSAPP_SEGREDO_APP` e faz o POST no webhook da API (`SIMULADOR_URL_WEBHOOK`). O segredo nunca vai ao navegador. Cliques em botão e lista saem como `interactive.button_reply` e `interactive.list_reply`, com `context.id` da mensagem do bot.
+- **Status de entrega:** depois de cada mensagem do bot, manda ao webhook `sent`, `delivered` e `read`, um por segundo (desligável na página).
+- **Página** em HTML, CSS e JavaScript puros, atualizada por Server-Sent Events: conversa com aparência de chat, horário, status das mensagens do bot, botões e listas clicáveis, erro do webhook em destaque (ex.: 401 por segredo errado) e botão para limpar a conversa.
+
+**Como usar:**
+
+1. No `.env`: `WHATSAPP_API_URL=http://127.0.0.1:3100/v23.0`, `WHATSAPP_TOKEN_ACESSO` com qualquer texto e `WORKER_RESPOSTA_ECO=1` (veja o `.env.example`).
+2. Dê um `phone_number_id` a uma oficina ativa: `UPDATE oficina SET whatsapp_phone_number_id = 'simulador-oficina-1' WHERE id = '<id da oficina>';`
+3. Em três terminais: `pnpm api:dev`, `pnpm worker:dev` e `pnpm simulador:dev`.
+4. Abra `http://127.0.0.1:3100`, confira o `phone_number_id` e o telefone, e converse. Digite `botoes` ou `lista` para ver as mensagens interativas.
 
 ## WhatsApp Cloud API: pontos importantes
 

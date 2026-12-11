@@ -29,7 +29,7 @@ Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco
 - **Multi-tenant:** toda tabela de negócio tem `oficina_id`. No painel ele vem **do token**, nunca da URL ou do corpo. No bot vem do `phone_number_id` do webhook. Toda rota de negócio segue o checklist "Como escrever uma rota de negócio" em `docs/arquitetura.md` (`app.exigirAcessoDaOficina`, `obterOficinaIdDaRequisicao`, 404 para outra oficina, teste de isolamento).
 - **Assinatura das funções do core:** `(pool ou conexão do banco, oficinaId quando for dado de oficina, ...demais dados)`.
 - **Camada de serviço compartilhada** (`packages/core`): a API e o bot chamam as mesmas funções. O bot nunca chama os endpoints por HTTP.
-- **Canal de mensagens trocável:** o bot fala com uma interface própria. Hoje, um **simulador local** de WhatsApp; depois, o adaptador da Cloud API.
+- **Canal de mensagens trocável:** o bot envia pela interface `CanalDeMensagens` (`packages/whatsapp`), com **um só adaptador HTTP no formato da Cloud API**; a URL (`WHATSAPP_API_URL`) aponta para o **simulador local** (`pnpm simulador:dev`) no desenvolvimento e para a Meta em produção. Envio pela fila `envio-whatsapp`, sem enviar fora da janela de 24h. Detalhes em `docs/arquitetura.md`.
 - **Economia de mensagens:** debounce das mensagens picadas, uma resposta completa por vez, botões e listas, ignorar "ok"/figurinhas, limite de respostas do bot por conversa, bot pausado quando um humano assume.
 - **Dinheiro em centavos** (`INTEGER`). Datas em `TIMESTAMPTZ`.
 - **LLM só na V2**, como fallback para texto livre e áudio, via tool calling. Preço, prazo e diagnóstico **nunca** vêm do LLM.
@@ -57,7 +57,7 @@ As issues do GitHub seguem o checklist; a numeração **não** é a ordem de des
 
 1. Estrutura do monorepo, `docker-compose` e migração inicial do banco (#1)
 2. Login (#7), multi-tenant (#3), webhook + fila + idempotência (#2)
-3. Simulador de WhatsApp (canal local)
+3. Simulador de WhatsApp e envio de mensagens do bot (#78)
 4. Cadastros: serviços (#24–#27), pneus (#28), horários, capacidade e bloqueios (#29, #30, #32), configurações (#34)
 5. Fluxos do bot: menu (#10), preços (#11), pneus (#12), informações (#15), fora do horário (#17), debounce (#18), agendamento (#31, #13), coleta de dados (#14), clientes (#33)
 6. Painel: atendimento humano (#16, #21–#23) e tela Hoje (#19–#20)

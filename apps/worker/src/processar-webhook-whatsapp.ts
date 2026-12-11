@@ -1,11 +1,13 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
 import { atualizarStatusDeEntrega, registrarMensagemRecebida } from '@oficinabot/core';
 import { extrairEventosDoWebhook } from '@oficinabot/whatsapp';
+import type { ResponderMensagem } from './responder-mensagem.ts';
 
 export interface ResumoProcessamentoWebhook {
   mensagensRegistradas: number;
   mensagensDuplicadas: number;
   mensagensDeOficinaDesconhecida: number;
+  respostasEnfileiradas: number;
   statusAtualizados: number;
   statusIgnorados: number;
 }
@@ -16,15 +18,20 @@ export interface ResumoProcessamentoWebhook {
  *
  * Pode rodar de novo para o mesmo payload (retentativa do BullMQ ou reenvio
  * da Meta) sem gravar nada em dobro.
+ *
+ * responderMensagem só é chamado para mensagem "registrada": duplicada ou de
+ * oficina desconhecida nunca gera resposta. Sem ele, o worker só grava.
  */
 export async function processarWebhookWhatsapp(
   pool: PoolDeConexoes,
   payload: unknown,
+  responderMensagem?: ResponderMensagem,
 ): Promise<ResumoProcessamentoWebhook> {
   const resumo: ResumoProcessamentoWebhook = {
     mensagensRegistradas: 0,
     mensagensDuplicadas: 0,
     mensagensDeOficinaDesconhecida: 0,
+    respostasEnfileiradas: 0,
     statusAtualizados: 0,
     statusIgnorados: 0,
   };
@@ -35,6 +42,17 @@ export async function processarWebhookWhatsapp(
       switch (resultado.situacao) {
         case 'registrada':
           resumo.mensagensRegistradas += 1;
+          if (
+            responderMensagem &&
+            (await responderMensagem({
+              evento,
+              oficinaId: resultado.oficinaId,
+              conversaId: resultado.conversaId,
+              mensagemId: resultado.mensagemId,
+            }))
+          ) {
+            resumo.respostasEnfileiradas += 1;
+          }
           break;
         case 'duplicada':
           resumo.mensagensDuplicadas += 1;
