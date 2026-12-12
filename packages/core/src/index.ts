@@ -102,3 +102,22 @@ export {
   type ClienteComVeiculos,
   type VeiculoDoCliente,
 } from './clientes/buscar-cliente.ts';
+export {
+  ETAPA_MENU,
+  IDS_DO_MENU,
+  mensagemDeBoasVindasPadrao,
+  montarMenu,
+  normalizarTexto,
+  responderMensagemDoBot,
+  SAUDACOES_QUE_REABREM_O_MENU,
+  TEXTO_DA_OPCAO_EM_CONSTRUCAO,
+  TEXTO_DO_BOTAO_DO_MENU,
+  TEXTO_NAO_ENTENDI,
+  type ContextoDaEtapa,
+  type ConversaParaOBot,
+  type EntradaDoBot,
+  type MensagemParaOBot,
+  type OficinaParaOBot,
+  type RespostaDoBot,
+} from './bot/responder-mensagem-do-bot.ts';
+export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot } from './bot/dados-do-bot.ts';

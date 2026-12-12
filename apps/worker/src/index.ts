@@ -29,7 +29,7 @@ const filaEnvioWhatsapp = new Queue<DadosJobEnvioWhatsapp>(NOME_FILA_ENVIO_WHATS
   defaultJobOptions: OPCOES_PADRAO_DO_JOB_DE_ENVIO,
 });
 
-const responderMensagem = criarResponderMensagem({ respostaEco: configuracao.respostaEco, filaDeEnvio: filaEnvioWhatsapp });
+const responderMensagem = criarResponderMensagem({ pool: poolDoBanco, filaDeEnvio: filaEnvioWhatsapp });
 
 const workerWebhookWhatsapp = new Worker<DadosJobWebhookWhatsapp>(
   NOME_FILA_WEBHOOK_WHATSAPP,
@@ -66,7 +66,4 @@ async function encerrar(): Promise<void> {
 process.once('SIGINT', () => void encerrar());
 process.once('SIGTERM', () => void encerrar());
 
-console.info(
-  `Worker ouvindo as filas "${NOME_FILA_WEBHOOK_WHATSAPP}" e "${NOME_FILA_ENVIO_WHATSAPP}"` +
-    (configuracao.respostaEco ? ' (resposta eco LIGADA: só para desenvolvimento)' : ''),
-);
+console.info(`Worker ouvindo as filas "${NOME_FILA_WEBHOOK_WHATSAPP}" e "${NOME_FILA_ENVIO_WHATSAPP}"`);

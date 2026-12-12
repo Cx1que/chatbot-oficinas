@@ -21,7 +21,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 
 ### Chatbot (WhatsApp)
 
-- [ ] Menu inicial com botões (#10)
+- [x] Menu inicial com botões (#10)
 - [ ] Listagem de serviços e preços (#11)
 - [ ] Consulta de pneu por medida (#12)
 - [ ] Agendamento pelo bot (#13)
