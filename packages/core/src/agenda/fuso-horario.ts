@@ -25,7 +25,10 @@ export interface DataEHorarioDaOficina {
   diaSemana: number;
 }
 
-const EXPRESSAO_DE_DATA = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** Data "AAAA-MM-DD" (só o formato; se a data existe é conferido na conversão). Também usado no esquema da API. */
+export const PADRAO_DE_DATA = '^(\\d{4})-(\\d{2})-(\\d{2})$';
+
+const EXPRESSAO_DE_DATA = new RegExp(PADRAO_DE_DATA);
 const EXPRESSAO_DE_HORARIO = new RegExp(PADRAO_DE_HORARIO);
 const MILISSEGUNDOS_EM_UM_DIA = 24 * 60 * 60 * 1000;
 

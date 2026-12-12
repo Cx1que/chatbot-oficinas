@@ -77,7 +77,23 @@ export {
   type FaixaDeHorario,
   type SemanaDeFuncionamento,
 } from './agenda/horarios-funcionamento.ts';
-export { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina, type DataEHorarioDaOficina } from './agenda/fuso-horario.ts';
+export {
+  dataEHorarioNoFusoDaOficina,
+  instanteNoFusoDaOficina,
+  PADRAO_DE_DATA,
+  type DataEHorarioDaOficina,
+} from './agenda/fuso-horario.ts';
+export {
+  criarBloqueio,
+  DURACAO_MAXIMA_DO_BLOQUEIO_EM_DIAS,
+  excluirBloqueio,
+  listarBloqueios,
+  listarBloqueiosNoPeriodo,
+  TAMANHO_MAXIMO_DO_MOTIVO_DO_BLOQUEIO,
+  type BloqueioDaAgenda,
+  type DadosDoNovoBloqueio,
+  type OpcoesDaListaDeBloqueios,
+} from './agenda/bloqueios.ts';
 export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,
