@@ -143,6 +143,58 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
     });
   });
 
+  describe('PATCH /oficina: capacidade de atendimentos simultâneos (#30)', () => {
+    async function lerCapacidadeDoBanco(oficinaId: string): Promise<number> {
+      const resultado = await ambiente.pool.query('SELECT capacidade_atendimentos_simultaneos FROM oficina WHERE id = $1', [oficinaId]);
+      return resultado.rows[0].capacidade_atendimentos_simultaneos;
+    }
+
+    it('PATCH só com a capacidade responde 200 e o GET devolve o novo valor', async () => {
+      const resposta = await requisitar('PATCH', '/oficina', donoA, { capacidadeAtendimentosSimultaneos: 3 });
+
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().capacidadeAtendimentosSimultaneos, 3);
+      assert.equal((await requisitar('GET', '/oficina', donoA)).json().capacidadeAtendimentosSimultaneos, 3);
+    });
+
+    it('a capacidade muda junto com outros campos', async () => {
+      const resposta = await requisitar('PATCH', '/oficina', donoA, { formasPagamento: 'Pix', capacidadeAtendimentosSimultaneos: 20 });
+
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().formasPagamento, 'Pix');
+      assert.equal(resposta.json().capacidadeAtendimentosSimultaneos, 20);
+    });
+
+    it('recusa com 400 capacidade 0, 21, fração, texto ou null, e nada muda', async () => {
+      await requisitar('PATCH', '/oficina', donoA, { capacidadeAtendimentosSimultaneos: 2 });
+
+      for (const capacidadeInvalida of [0, 21, 1.5, '2', null]) {
+        const resposta = await requisitar('PATCH', '/oficina', donoA, { capacidadeAtendimentosSimultaneos: capacidadeInvalida });
+        assert.equal(resposta.statusCode, 400, `deveria recusar ${JSON.stringify(capacidadeInvalida)}: ${resposta.body}`);
+      }
+      assert.equal(await lerCapacidadeDoBanco(oficinaAId), 2);
+    });
+
+    it('mecânico e super_admin recebem 403, e sem login 401', async () => {
+      const corpo = { capacidadeAtendimentosSimultaneos: 5 };
+      assert.equal((await requisitar('PATCH', '/oficina', mecanicoA, corpo)).statusCode, 403);
+      assert.equal((await requisitar('PATCH', '/oficina', superAdmin, corpo)).statusCode, 403);
+      assert.equal((await requisitar('PATCH', '/oficina', undefined, corpo)).statusCode, 401);
+      assert.notEqual(await lerCapacidadeDoBanco(oficinaAId), 5);
+    });
+
+    it('o PATCH da oficina B não muda a capacidade da A', async () => {
+      await requisitar('PATCH', '/oficina', donoA, { capacidadeAtendimentosSimultaneos: 4 });
+
+      const resposta = await requisitar('PATCH', '/oficina', donoB, { capacidadeAtendimentosSimultaneos: 7 });
+
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().id, oficinaBId);
+      assert.equal(await lerCapacidadeDoBanco(oficinaAId), 4);
+      assert.equal(await lerCapacidadeDoBanco(oficinaBId), 7);
+    });
+  });
+
   describe('GET /clientes/:id', () => {
     it('o dono A e o mecânico A leem o cliente da oficina A com os veículos', async () => {
       for (const usuario of [donoA, mecanicoA]) {

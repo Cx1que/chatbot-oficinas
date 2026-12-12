@@ -712,11 +712,11 @@
         }
       },
       "patch": {
-        "summary": "Altera nome, nichos, endereço e formas de pagamento da oficina",
+        "summary": "Altera nome, nichos, endereço, formas de pagamento e capacidade de atendimentos da oficina",
         "tags": [
           "Oficina"
         ],
-        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
+        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20 (null, texto ou fração respondem 400): um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
         "requestBody": {
           "required": true,
           "content": {
@@ -763,6 +763,13 @@
                     "description": "null apaga.",
                     "nullable": true,
                     "example": "Pix, cartão e dinheiro"
+                  },
+                  "capacidadeAtendimentosSimultaneos": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20,
+                    "description": "Quantos carros a oficina atende ao mesmo tempo, de 1 a 20. Não pode ser null.",
+                    "example": 2
                   }
                 }
               }
@@ -836,7 +843,7 @@
             }
           },
           "400": {
-            "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio ou nichos inválidos. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos ou capacidade fora de 1 a 20. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
             "content": {
               "application/json": {
                 "schema": {
@@ -863,7 +870,7 @@
                       "description": "Detalhe do erro de validação do Fastify (em inglês)."
                     }
                   },
-                  "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio ou nichos inválidos. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                  "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos ou capacidade fora de 1 a 20. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
                 },
                 "example": {
                   "statusCode": 400,

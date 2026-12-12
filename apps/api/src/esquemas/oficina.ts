@@ -1,4 +1,4 @@
-import { NICHOS_DE_OFICINA } from '@oficinabot/core';
+import { CAPACIDADE_MAXIMA_DE_ATENDIMENTOS, CAPACIDADE_MINIMA_DE_ATENDIMENTOS, NICHOS_DE_OFICINA } from '@oficinabot/core';
 import { EXIGE_LOGIN, RESPOSTAS_DE_ERRO } from './comuns.ts';
 
 const TAG = ['Oficina'];
@@ -42,9 +42,12 @@ export const ESQUEMA_ROTA_LER_OFICINA = {
 } as const;
 
 export const ESQUEMA_ROTA_ALTERAR_OFICINA = {
-  summary: 'Altera nome, nichos, endereço e formas de pagamento da oficina',
+  summary: 'Altera nome, nichos, endereço, formas de pagamento e capacidade de atendimentos da oficina',
   description:
-    'Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.',
+    'Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. ' +
+    `capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de ${CAPACIDADE_MINIMA_DE_ATENDIMENTOS} a ${CAPACIDADE_MAXIMA_DE_ATENDIMENTOS} (null, texto ou fração respondem 400): ` +
+    'um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. ' +
+    'Qualquer outro campo (ex.: oficinaId, ativa) responde 400.',
   tags: TAG,
   security: EXIGE_LOGIN,
   // additionalProperties: false recusa (400) qualquer campo fora destes, como
@@ -66,11 +69,18 @@ export const ESQUEMA_ROTA_ALTERAR_OFICINA = {
       },
       endereco: { type: ['string', 'null'], maxLength: 500, description: 'null apaga.', examples: ['Rua das Flores, 120 - Centro'] },
       formasPagamento: { type: ['string', 'null'], maxLength: 500, description: 'null apaga.', examples: ['Pix, cartão e dinheiro'] },
+      capacidadeAtendimentosSimultaneos: {
+        type: 'integer',
+        minimum: CAPACIDADE_MINIMA_DE_ATENDIMENTOS,
+        maximum: CAPACIDADE_MAXIMA_DE_ATENDIMENTOS,
+        description: `Quantos carros a oficina atende ao mesmo tempo, de ${CAPACIDADE_MINIMA_DE_ATENDIMENTOS} a ${CAPACIDADE_MAXIMA_DE_ATENDIMENTOS}. Não pode ser null.`,
+        examples: [2],
+      },
     },
   },
   response: {
     200: { ...ESQUEMA_DADOS_DA_OFICINA, description: 'Dados atualizados.' },
-    400: RESPOSTAS_DE_ERRO.validacao('Campo não permitido, corpo vazio, nome vazio ou nichos inválidos.'),
+    400: RESPOSTAS_DE_ERRO.validacao(`Campo não permitido, corpo vazio, nome vazio, nichos inválidos ou capacidade fora de ${CAPACIDADE_MINIMA_DE_ATENDIMENTOS} a ${CAPACIDADE_MAXIMA_DE_ATENDIMENTOS}.`),
     401: RESPOSTAS_DE_ERRO.naoAutenticado,
     403: RESPOSTAS_DE_ERRO.semPermissao,
     404: RESPOSTAS_DE_ERRO.naoEncontrado,
