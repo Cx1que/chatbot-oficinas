@@ -121,6 +121,16 @@ Cada oficina só enxerga e altera os próprios dados. No bot, a oficina vem do `
 - [ ] Esquema do corpo com `additionalProperties: false`.
 - [ ] Teste de isolamento com o helper `apps/api/src/testes/ambiente-de-teste.ts`: duas oficinas, o usuário da A pedindo o recurso da B recebe 404 com o mesmo corpo de um id inexistente, e o dado da B não muda.
 
+## Catálogo de serviços (issues #24 a #27)
+
+- **Nichos da oficina:** `oficina.nichos` é uma lista (mecânica, borracharia ou as duas). O dono altera pelo `PATCH /oficina`.
+- **Catálogo padrão por nicho, como sugestão:** `servico_padrao` traz nome, descrição, tipo de preço e duração sugeridos, **nunca preço**. `GET /servicos-padrao` mostra os modelos dos nichos da oficina (ou todos, com `?todos=true`) e indica quais já foram ativados.
+- **Ativar copia:** `POST /servicos` com `servicoPadraoId` cria um serviço da oficina com uma **cópia** dos dados do modelo (os campos enviados substituem os copiados). Depois disso, o serviço é da oficina: mudar o catálogo padrão não altera serviços já ativados. Cada modelo pode ser ativado uma vez por oficina; modelo de outro nicho é permitido. Serviço próprio é o mesmo `POST` sem `servicoPadraoId`.
+- **Nome até 24 caracteres e descrição até 72:** o bot vai listar os serviços numa mensagem de lista do WhatsApp, cujo título de linha aceita 24 caracteres e a descrição, 72. Validar no cadastro evita que o bot quebre na hora de responder. Os limites vêm de `LIMITES_DO_WHATSAPP` (emoji conta como um caractere). O nome é único na oficina, sem diferenciar maiúsculas, porque o cliente escolhe o serviço pelo nome.
+- **Tipo de preço:** `fixo` e `a_partir_de` exigem `precoCentavos` (inteiro ≥ 0); `sob_avaliacao` não tem preço (mandar preço junto responde 400). As regras valem sobre o **estado final**: na ativação, sobre o modelo mais os campos enviados; no `PATCH`, sobre o serviço atual mais as alterações. Mudar para `sob_avaliacao` apaga o preço; voltar para `fixo` exige preço no corpo se o serviço não tiver um.
+- **Desativar não apaga:** agendamentos antigos continuam apontando para o serviço.
+- **Perfis:** dono e mecânico consultam; só o dono cria e altera.
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.
