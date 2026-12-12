@@ -3,47 +3,28 @@ import type { PoolDeConexoes } from '@oficinabot/banco';
 import {
   atualizarServico,
   criarServico,
-  DURACAO_MAXIMA_EM_MINUTOS,
-  DURACAO_MINIMA_EM_MINUTOS,
   ErroDeConflito,
   ErroDeValidacao,
   listarCatalogoPadrao,
   listarServicos,
-  TIPOS_DE_PRECO,
   type AlteracoesDoServico,
   type DadosDoNovoServico,
 } from '@oficinabot/core';
 import { MENSAGEM_NAO_ENCONTRADO, obterOficinaIdDaRequisicao } from '../autenticacao/acesso-da-oficina.ts';
+import {
+  ESQUEMA_ROTA_ALTERAR_SERVICO,
+  ESQUEMA_ROTA_CATALOGO_PADRAO,
+  ESQUEMA_ROTA_CRIAR_SERVICO,
+  ESQUEMA_ROTA_LISTAR_SERVICOS,
+} from '../esquemas/servicos.ts';
 
 // Catálogo de serviços (issues #24 a #27). Dono e mecânico consultam; só o dono cria e altera.
+// Os esquemas (formato, documentação e respostas) ficam em esquemas/servicos.ts;
+// as regras (nome até 24, descrição até 72, tipo de preço) ficam no core.
 
 export interface OpcoesRotasServicos {
   pool: PoolDeConexoes;
 }
-
-// Os esquemas só conferem formato. Nome com até 24 caracteres (contando emoji como um),
-// descrição até 72 e as regras de tipo de preço ficam no core.
-const PROPRIEDADES_DO_SERVICO = {
-  nome: { type: 'string', maxLength: 200 },
-  descricao: { type: ['string', 'null'], maxLength: 500 },
-  tipoPreco: { type: 'string', enum: TIPOS_DE_PRECO },
-  precoCentavos: { type: ['integer', 'null'], minimum: 0, maximum: 2_147_483_647 },
-  duracaoEstimadaMinutos: { type: ['integer', 'null'], minimum: DURACAO_MINIMA_EM_MINUTOS, maximum: DURACAO_MAXIMA_EM_MINUTOS },
-} as const;
-
-// additionalProperties: false recusa (400) oficinaId, ativo e qualquer outro campo.
-const ESQUEMA_CORPO_NOVO_SERVICO = {
-  type: 'object',
-  additionalProperties: false,
-  properties: { servicoPadraoId: { type: 'string' }, ...PROPRIEDADES_DO_SERVICO },
-} as const;
-
-const ESQUEMA_CORPO_ALTERACAO_DO_SERVICO = {
-  type: 'object',
-  additionalProperties: false,
-  minProperties: 1,
-  properties: { ...PROPRIEDADES_DO_SERVICO, ativo: { type: 'boolean' } },
-} as const;
 
 /** ErroDeValidacao → 400, ErroDeConflito → 409; o resto sobe (500). */
 function responderErroDeNegocio(erro: unknown, resposta: FastifyReply) {
@@ -63,19 +44,19 @@ export async function rotasServicos(app: FastifyInstance, opcoes: OpcoesRotasSer
 
   app.get<{ Querystring: { todos?: boolean } }>(
     '/servicos-padrao',
-    { preHandler: podeConsultar, schema: { querystring: { type: 'object', properties: { todos: { type: 'boolean' } } } } },
+    { preHandler: podeConsultar, schema: ESQUEMA_ROTA_CATALOGO_PADRAO },
     async (requisicao) => listarCatalogoPadrao(pool, obterOficinaIdDaRequisicao(requisicao), { todos: requisicao.query.todos }),
   );
 
   app.get<{ Querystring: { ativo?: boolean } }>(
     '/servicos',
-    { preHandler: podeConsultar, schema: { querystring: { type: 'object', properties: { ativo: { type: 'boolean' } } } } },
+    { preHandler: podeConsultar, schema: ESQUEMA_ROTA_LISTAR_SERVICOS },
     async (requisicao) => listarServicos(pool, obterOficinaIdDaRequisicao(requisicao), { ativo: requisicao.query.ativo }),
   );
 
   app.post<{ Body: DadosDoNovoServico }>(
     '/servicos',
-    { preHandler: podeAlterar, schema: { body: ESQUEMA_CORPO_NOVO_SERVICO } },
+    { preHandler: podeAlterar, schema: ESQUEMA_ROTA_CRIAR_SERVICO },
     async (requisicao, resposta) => {
       try {
         const servicoCriado = await criarServico(pool, obterOficinaIdDaRequisicao(requisicao), requisicao.body);
@@ -88,7 +69,7 @@ export async function rotasServicos(app: FastifyInstance, opcoes: OpcoesRotasSer
 
   app.patch<{ Params: { id: string }; Body: AlteracoesDoServico }>(
     '/servicos/:id',
-    { preHandler: podeAlterar, schema: { body: ESQUEMA_CORPO_ALTERACAO_DO_SERVICO } },
+    { preHandler: podeAlterar, schema: ESQUEMA_ROTA_ALTERAR_SERVICO },
     async (requisicao, resposta) => {
       try {
         // Outra oficina, inexistente ou id que não é UUID: o mesmo 404.

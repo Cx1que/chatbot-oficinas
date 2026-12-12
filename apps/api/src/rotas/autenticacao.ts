@@ -9,6 +9,7 @@ import {
   type DadosPublicosDoUsuario,
 } from '@oficinabot/core';
 import { definirCookiesDeSessao, limparCookiesDeSessao, NOME_COOKIE_TOKEN_DE_RENOVACAO } from '../autenticacao/cookies.ts';
+import { ESQUEMA_ROTA_LOGIN, ESQUEMA_ROTA_LOGOUT, ESQUEMA_ROTA_ME, ESQUEMA_ROTA_REFRESH } from '../esquemas/autenticacao.ts';
 
 export interface OpcoesRotasAutenticacao {
   pool: PoolDeConexoes;
@@ -27,15 +28,6 @@ const MENSAGEM_LOGIN_INVALIDO = 'E-mail ou senha inválidos';
 const MENSAGEM_SESSAO_INVALIDA = 'Sessão inválida ou expirada';
 const MENSAGEM_NAO_AUTENTICADO = 'Não autenticado';
 
-const ESQUEMA_CORPO_DO_LOGIN = {
-  type: 'object',
-  required: ['email', 'senha'],
-  properties: {
-    email: { type: 'string', maxLength: 320 },
-    senha: { type: 'string', maxLength: 1024 },
-  },
-} as const;
-
 export async function rotasAutenticacao(app: FastifyInstance, opcoes: OpcoesRotasAutenticacao): Promise<void> {
   const { pool, cookieSeguro } = opcoes;
 
@@ -44,7 +36,7 @@ export async function rotasAutenticacao(app: FastifyInstance, opcoes: OpcoesRota
     definirCookiesDeSessao(resposta, tokenDeAcesso, tokenDeRenovacao, cookieSeguro);
   }
 
-  app.post<{ Body: CorpoDoLogin }>('/auth/login', { schema: { body: ESQUEMA_CORPO_DO_LOGIN } }, async (requisicao, resposta) => {
+  app.post<{ Body: CorpoDoLogin }>('/auth/login', { schema: ESQUEMA_ROTA_LOGIN }, async (requisicao, resposta) => {
     const resultado = await autenticarComSenha(pool, requisicao.body.email, requisicao.body.senha);
     if (!resultado.sucesso) {
       return resposta.code(401).send({ mensagem: MENSAGEM_LOGIN_INVALIDO });
@@ -53,7 +45,7 @@ export async function rotasAutenticacao(app: FastifyInstance, opcoes: OpcoesRota
     return resposta.code(200).send(resultado.usuario);
   });
 
-  app.post('/auth/refresh', async (requisicao, resposta) => {
+  app.post('/auth/refresh', { schema: ESQUEMA_ROTA_REFRESH }, async (requisicao, resposta) => {
     const tokenDeRenovacao = requisicao.cookies[NOME_COOKIE_TOKEN_DE_RENOVACAO];
     const resultado = tokenDeRenovacao ? await renovarSessao(pool, tokenDeRenovacao) : null;
 
@@ -70,7 +62,7 @@ export async function rotasAutenticacao(app: FastifyInstance, opcoes: OpcoesRota
     return resposta.code(200).send(resultado.usuario);
   });
 
-  app.post('/auth/logout', async (requisicao, resposta) => {
+  app.post('/auth/logout', { schema: ESQUEMA_ROTA_LOGOUT }, async (requisicao, resposta) => {
     const tokenDeRenovacao = requisicao.cookies[NOME_COOKIE_TOKEN_DE_RENOVACAO];
     if (tokenDeRenovacao) {
       await encerrarSessao(pool, tokenDeRenovacao);
@@ -79,7 +71,7 @@ export async function rotasAutenticacao(app: FastifyInstance, opcoes: OpcoesRota
     return resposta.code(204).send();
   });
 
-  app.get('/auth/me', { preHandler: app.exigirUsuarioAutenticado }, async (requisicao, resposta) => {
+  app.get('/auth/me', { preHandler: app.exigirUsuarioAutenticado, schema: ESQUEMA_ROTA_ME }, async (requisicao, resposta) => {
     // Lê do banco, não só do token: o usuário ou a oficina podem ter sido desativados.
     const usuario = await buscarUsuarioComAcesso(pool, requisicao.usuarioAutenticado!.usuarioId);
     if (!usuario) {
