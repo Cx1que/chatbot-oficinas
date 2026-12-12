@@ -135,6 +135,15 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Webhook:** o `POST /webhooks/whatsapp` não tem esquema de corpo, porque precisa dos bytes exatos para conferir a assinatura. O formato do corpo fica descrito na `description`.
 - **Testes:** toda rota tem `summary`, `tags` e respostas; o `docs/openapi.json` está atualizado; `/docs` responde 404 desligado e a página ligado.
 
+## Validação: sem conversão de tipos no corpo (issue #91)
+
+**Decisão:** sem conversão de tipos no corpo das requisições; com conversão na query string, nos parâmetros da URL e nos headers.
+
+- **O problema:** por padrão, o Fastify valida com o Ajv usando `coerceTypes`, que converte tipos antes de validar. No corpo, isso aceitava `"35000"` (texto) num campo inteiro e transformava `null` em `false` num campo booleano: `{ "ativo": null }` desativava um serviço.
+- **Por que no corpo não:** o corpo é JSON e já traz os tipos. Sem conversão, a API aceita exatamente o contrato documentado no OpenAPI. As regras ficam iguais às do bot, que chama o core direto, sem essa conversão. E o erro do painel (ex.: preço mandado como texto) aparece cedo, com 400, em vez de passar convertido.
+- **Por que na query e na URL sim:** ali tudo chega como texto (`?aro=14`, `?ativo=true`, `?todos=true`), e a conversão é o que permite declarar esses campos como inteiro ou booleano no esquema.
+- **Como:** `apps/api/src/app.ts` passa ao Fastify um construtor de validadores (`schemaController.compilersFactory.buildValidator`) que usa o mesmo `@fastify/ajv-compiler` do Fastify, com as mesmas opções, e só desliga `coerceTypes` quando a parte validada é o corpo. O formato do erro de validação não muda (`{ statusCode, code: "FST_ERR_VALIDATION", error, message }`), e o webhook, sem esquema de corpo, também não.
+
 ## Catálogo de serviços (issues #24 a #27)
 
 - **Nichos da oficina:** `oficina.nichos` é uma lista (mecânica, borracharia ou as duas). O dono altera pelo `PATCH /oficina`.
@@ -151,7 +160,6 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Como entra na agenda (#31/#13):** um horário fica livre enquanto o número de agendamentos que se cruzam com ele for menor que a capacidade.
 - **Diminuir não cancela:** reduzir a capacidade não mexe nos agendamentos já feitos; só impede novos nos horários que ficarem lotados.
 - **Capacidade por recurso** (elevador, balanceadora, alinhadora) fica para a V2, se as oficinas precisarem.
-- **Texto não vira número:** o Fastify converte tipos antes de validar (`coerceTypes`), e `"2"` viraria 2. O `PATCH /oficina` confere a capacidade no valor original do JSON (`preValidation`) com a mesma regra do core.
 
 ## Canal de mensagens trocável e simulador
 
