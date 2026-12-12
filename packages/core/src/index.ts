@@ -13,6 +13,7 @@ export {
 } from './mensagens/registrar-mensagem-enviada.ts';
 export * from './autenticacao/index.ts';
 export {
+  alterarBotAtivo,
   atualizarDadosDaOficina,
   buscarDadosDaOficina,
   CAPACIDADE_MAXIMA_DE_ATENDIMENTOS,
@@ -20,8 +21,10 @@ export {
   FUSO_HORARIO_PADRAO,
   FUSOS_HORARIOS_DO_BRASIL,
   NICHOS_DE_OFICINA,
+  TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO,
   validarCapacidadeDeAtendimentos,
   validarFusoHorario,
+  validarMensagemPadrao,
   validarNichos,
   type FusoHorarioDoBrasil,
   type AlteracoesDaOficina,

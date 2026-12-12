@@ -36,6 +36,12 @@ export const FUSOS_HORARIOS_DO_BRASIL = [
 export type FusoHorarioDoBrasil = (typeof FUSOS_HORARIOS_DO_BRASIL)[number];
 export const FUSO_HORARIO_PADRAO: FusoHorarioDoBrasil = 'America/Sao_Paulo';
 
+/**
+ * Mensagens padrão personalizáveis (issue #34): até 1024 caracteres, o limite do WhatsApp
+ * para o corpo de uma mensagem com botões ou lista (emoji conta como um).
+ */
+export const TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO = 1024;
+
 export interface DadosDaOficina {
   id: string;
   nome: string;
@@ -46,7 +52,12 @@ export interface DadosDaOficina {
   capacidadeAtendimentosSimultaneos: number;
   /** Fuso IANA, ex.: "America/Sao_Paulo". */
   fusoHorario: string;
+  /** false: o bot da oficina inteira está pausado (alterado só por alterarBotAtivo). */
   botAtivo: boolean;
+  /** Mensagens padrão personalizadas; null = o bot usa o texto padrão do fluxo. */
+  mensagemBoasVindas: string | null;
+  mensagemForaDoHorario: string | null;
+  mensagemAtendimentoHumano: string | null;
 }
 
 /** Campos que o dono pode editar. Ausente = não muda; null ou texto vazio = apaga (exceto nome e nichos). */
@@ -59,6 +70,10 @@ export interface AlteracoesDaOficina {
   capacidadeAtendimentosSimultaneos?: number;
   /** Um dos FUSOS_HORARIOS_DO_BRASIL; null não é aceito. */
   fusoHorario?: string;
+  /** Até 1024 caracteres; null ou vazio volta ao texto padrão do fluxo. */
+  mensagemBoasVindas?: string | null;
+  mensagemForaDoHorario?: string | null;
+  mensagemAtendimentoHumano?: string | null;
 }
 
 interface LinhaOficina {
@@ -70,11 +85,15 @@ interface LinhaOficina {
   capacidade_atendimentos_simultaneos: number;
   fuso_horario: string;
   bot_ativo: boolean;
+  mensagem_boas_vindas: string | null;
+  mensagem_fora_do_horario: string | null;
+  mensagem_atendimento_humano: string | null;
 }
 
 // nichos::text[]: o driver pg não converte arrays de enum (viriam como o texto "{mecanica}").
 const COLUNAS_PUBLICAS =
-  'id, nome, nichos::text[] AS nichos, endereco, formas_pagamento, capacidade_atendimentos_simultaneos, fuso_horario, bot_ativo';
+  'id, nome, nichos::text[] AS nichos, endereco, formas_pagamento, capacidade_atendimentos_simultaneos, fuso_horario, bot_ativo, ' +
+  'mensagem_boas_vindas, mensagem_fora_do_horario, mensagem_atendimento_humano';
 
 export async function buscarDadosDaOficina(pool: PoolDeConexoes, oficinaId: string): Promise<DadosDaOficina | null> {
   const resultado = await pool.query<LinhaOficina>(`SELECT ${COLUNAS_PUBLICAS} FROM oficina WHERE id = $1`, [oficinaId]);
@@ -120,10 +139,30 @@ export function validarFusoHorario(fusoHorario: unknown): FusoHorarioDoBrasil {
 }
 
 /**
+ * Mensagem padrão personalizada: texto com trim, até 1024 caracteres (emoji conta como um).
+ * null ou vazio devolve null (volta ao texto padrão do fluxo). nomeDaMensagem entra no erro,
+ * ex.: "A mensagem de boas-vindas pode ter no máximo 1024 caracteres".
+ */
+export function validarMensagemPadrao(nomeDaMensagem: string, mensagem: unknown): string | null {
+  if (mensagem === null) {
+    return null;
+  }
+  if (typeof mensagem !== 'string') {
+    throw new ErroDeValidacao(`A ${nomeDaMensagem} precisa ser um texto (ou null para usar o texto padrão)`);
+  }
+  const mensagemSemEspacos = mensagem.trim();
+  if ([...mensagemSemEspacos].length > TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO) {
+    throw new ErroDeValidacao(`A ${nomeDaMensagem} pode ter no máximo ${TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO} caracteres`);
+  }
+  return mensagemSemEspacos || null;
+}
+
+/**
  * Altera nome, nichos, endereço, formas de pagamento, capacidade de atendimentos
- * simultâneos e fuso horário da oficina. Devolve os dados atualizados, ou null se a
- * oficina não existe. Lança ErroDeValidacao se o nome ficar vazio, os nichos forem
- * inválidos, a capacidade estiver fora de 1 a 20 ou o fuso não for do Brasil.
+ * simultâneos, fuso horário e mensagens padrão da oficina. Devolve os dados atualizados,
+ * ou null se a oficina não existe. Lança ErroDeValidacao se o nome ficar vazio, os nichos
+ * forem inválidos, a capacidade estiver fora de 1 a 20, o fuso não for do Brasil ou uma
+ * mensagem passar de 1024 caracteres. O bot é pausado só por alterarBotAtivo.
  */
 export async function atualizarDadosDaOficina(
   pool: PoolDeConexoes,
@@ -140,6 +179,16 @@ export async function atualizarDadosDaOficina(
       ? validarCapacidadeDeAtendimentos(alteracoes.capacidadeAtendimentosSimultaneos)
       : null;
   const fusoHorario = alteracoes.fusoHorario !== undefined ? validarFusoHorario(alteracoes.fusoHorario) : null;
+  const mensagemBoasVindas =
+    alteracoes.mensagemBoasVindas !== undefined ? validarMensagemPadrao('mensagem de boas-vindas', alteracoes.mensagemBoasVindas) : null;
+  const mensagemForaDoHorario =
+    alteracoes.mensagemForaDoHorario !== undefined
+      ? validarMensagemPadrao('mensagem de fora do horário', alteracoes.mensagemForaDoHorario)
+      : null;
+  const mensagemAtendimentoHumano =
+    alteracoes.mensagemAtendimentoHumano !== undefined
+      ? validarMensagemPadrao('mensagem de atendimento humano', alteracoes.mensagemAtendimentoHumano)
+      : null;
 
   // Cada coluna só muda se o campo veio: $n::boolean diz se veio, o valor vem em seguida.
   const resultado = await pool.query<LinhaOficina>(
@@ -150,7 +199,13 @@ export async function atualizarDadosDaOficina(
          nichos           = CASE WHEN $8::boolean THEN $9::nicho_oficina[] ELSE nichos END,
          capacidade_atendimentos_simultaneos =
                             CASE WHEN $10::boolean THEN $11::integer ELSE capacidade_atendimentos_simultaneos END,
-         fuso_horario     = CASE WHEN $12::boolean THEN $13 ELSE fuso_horario END
+         fuso_horario     = CASE WHEN $12::boolean THEN $13 ELSE fuso_horario END,
+         mensagem_boas_vindas =
+                            CASE WHEN $14::boolean THEN $15 ELSE mensagem_boas_vindas END,
+         mensagem_fora_do_horario =
+                            CASE WHEN $16::boolean THEN $17 ELSE mensagem_fora_do_horario END,
+         mensagem_atendimento_humano =
+                            CASE WHEN $18::boolean THEN $19 ELSE mensagem_atendimento_humano END
      WHERE id = $1
      RETURNING ${COLUNAS_PUBLICAS}`,
     [
@@ -167,7 +222,29 @@ export async function atualizarDadosDaOficina(
       capacidade,
       fusoHorario !== null,
       fusoHorario,
+      alteracoes.mensagemBoasVindas !== undefined,
+      mensagemBoasVindas,
+      alteracoes.mensagemForaDoHorario !== undefined,
+      mensagemForaDoHorario,
+      alteracoes.mensagemAtendimentoHumano !== undefined,
+      mensagemAtendimentoHumano,
     ],
+  );
+  return resultado.rows[0] ? paraDadosDaOficina(resultado.rows[0]) : null;
+}
+
+/**
+ * Pausa (false) ou reativa (true) o bot da oficina inteira. Com o bot pausado, as mensagens
+ * continuam gravadas, mas o worker não responde. Devolve os dados atualizados, ou null se a
+ * oficina não existe.
+ */
+export async function alterarBotAtivo(pool: PoolDeConexoes, oficinaId: string, botAtivo: boolean): Promise<DadosDaOficina | null> {
+  if (typeof botAtivo !== 'boolean') {
+    throw new ErroDeValidacao('botAtivo precisa ser true ou false');
+  }
+  const resultado = await pool.query<LinhaOficina>(
+    `UPDATE oficina SET bot_ativo = $2 WHERE id = $1 RETURNING ${COLUNAS_PUBLICAS}`,
+    [oficinaId, botAtivo],
   );
   return resultado.rows[0] ? paraDadosDaOficina(resultado.rows[0]) : null;
 }
@@ -186,5 +263,8 @@ function paraDadosDaOficina(linha: LinhaOficina): DadosDaOficina {
     capacidadeAtendimentosSimultaneos: linha.capacidade_atendimentos_simultaneos,
     fusoHorario: linha.fuso_horario,
     botAtivo: linha.bot_ativo,
+    mensagemBoasVindas: linha.mensagem_boas_vindas,
+    mensagemForaDoHorario: linha.mensagem_fora_do_horario,
+    mensagemAtendimentoHumano: linha.mensagem_atendimento_humano,
   };
 }

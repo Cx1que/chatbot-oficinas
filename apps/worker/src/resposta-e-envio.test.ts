@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
+import { alterarBotAtivo } from '@oficinabot/core';
 import type { CanalDeMensagens, DadosJobEnvioWhatsapp, DestinoDaMensagem } from '@oficinabot/whatsapp';
 import { processarEnvioWhatsapp } from './processar-envio-whatsapp.ts';
 import { processarWebhookWhatsapp } from './processar-webhook-whatsapp.ts';
@@ -182,5 +183,64 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     assert.equal(envios.length, 0);
     const saidasDepois = await pool.query(`SELECT count(*)::int AS total FROM mensagem WHERE oficina_id = $1 AND direcao = 'saida'`, [oficinaId]);
     assert.equal(saidasDepois.rows[0].total, saidasAntes.rows[0].total);
+  });
+
+  describe('bot pausado (#34)', () => {
+    async function respostaDecididaEm(whatsappMessageId: string): Promise<Date | null> {
+      const resultado = await pool.query<{ resposta_decidida_em: Date | null }>(
+        'SELECT resposta_decidida_em FROM mensagem WHERE whatsapp_message_id = $1',
+        [whatsappMessageId],
+      );
+      assert.equal(resultado.rowCount, 1, 'a mensagem recebida deveria estar gravada');
+      return resultado.rows[0]!.resposta_decidida_em;
+    }
+
+    it('com o bot pausado e o eco ligado, grava a mensagem, marca a decisão e não cria job; reativando, volta a responder', async () => {
+      const responder = criarResponderMensagem({ respostaEco: true, filaDeEnvio });
+      const jobsAntes = await contarJobsNaFila();
+      await alterarBotAtivo(pool, oficinaId, false);
+      try {
+        const mensagemComBotPausado = `wamid.${randomUUID()}`;
+        const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(mensagemComBotPausado, 'Tem alguém aí?'), responder);
+
+        assert.equal(resumo.mensagensRegistradas, 1);
+        assert.equal(resumo.respostasEnfileiradas, 0);
+        assert.equal(await contarJobsNaFila(), jobsAntes);
+        assert.ok(await respostaDecididaEm(mensagemComBotPausado), 'a resposta deveria ficar decidida (não responder)');
+      } finally {
+        await alterarBotAtivo(pool, oficinaId, true);
+      }
+
+      const mensagemComBotAtivo = `wamid.${randomUUID()}`;
+      const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(mensagemComBotAtivo, 'Oi'), responder);
+
+      assert.equal(resumo.respostasEnfileiradas, 1);
+      assert.equal(await contarJobsNaFila(), jobsAntes + 1);
+      assert.ok(await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(mensagemComBotAtivo)}`));
+    });
+
+    it('duplicada com resposta pendente também não é respondida com o bot pausado', async () => {
+      const responder = criarResponderMensagem({ respostaEco: true, filaDeEnvio });
+      const whatsappMessageId = `wamid.${randomUUID()}`;
+      const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi');
+      // Gravada sem decidir a resposta, como quando o enfileiramento falha.
+      await processarWebhookWhatsapp(pool, payload, async () => {
+        throw new Error('fila fora do ar');
+      }).catch(() => {});
+      assert.equal(await respostaDecididaEm(whatsappMessageId), null);
+      const jobsAntes = await contarJobsNaFila();
+
+      await alterarBotAtivo(pool, oficinaId, false);
+      try {
+        const resumo = await processarWebhookWhatsapp(pool, payload, responder);
+
+        assert.equal(resumo.respostasRetomadas, 1);
+        assert.equal(resumo.respostasEnfileiradas, 0);
+        assert.equal(await contarJobsNaFila(), jobsAntes);
+        assert.ok(await respostaDecididaEm(whatsappMessageId));
+      } finally {
+        await alterarBotAtivo(pool, oficinaId, true);
+      }
+    });
   });
 });

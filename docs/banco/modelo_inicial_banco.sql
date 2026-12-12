@@ -36,7 +36,11 @@ CREATE TABLE oficina (
     capacidade_atendimentos_simultaneos INTEGER NOT NULL DEFAULT 1
         CONSTRAINT oficina_capacidade_atendimentos_pelo_menos_um CHECK (capacidade_atendimentos_simultaneos >= 1), -- CHECK veio na #30; o máximo (20) fica no core
     fuso_horario                    TEXT NOT NULL DEFAULT 'America/Sao_Paulo', -- veio na #89; IANA, só fusos do Brasil (lista no core)
-    bot_ativo                       BOOLEAN NOT NULL DEFAULT TRUE,
+    bot_ativo                       BOOLEAN NOT NULL DEFAULT TRUE,  -- false pausa o bot da oficina inteira (#34)
+    -- Mensagens padrão personalizáveis (vieram na #34); null = texto padrão do fluxo
+    mensagem_boas_vindas            TEXT,
+    mensagem_fora_do_horario        TEXT,
+    mensagem_atendimento_humano     TEXT,
     -- Dados da conexão com a Cloud API
     whatsapp_numero_exibicao        TEXT,
     whatsapp_phone_number_id        TEXT UNIQUE,

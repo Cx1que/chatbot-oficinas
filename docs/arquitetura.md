@@ -181,6 +181,16 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Bloquear não cancela agendamentos já feitos:** a agenda (#31) deve avisar o dono quando houver agendamentos dentro de um bloqueio.
 - **V2:** feriados automáticos (nacionais e locais) e bloqueios recorrentes (ex.: todo sábado à tarde).
 
+## Configurações: mensagens padrão e pausa do bot (issue #34)
+
+- **Três mensagens personalizáveis:** boas-vindas (início da conversa, com o menu, #10), fora do horário (#17) e atendimento humano (quando uma pessoa da oficina assume, #16). São os textos fixos em que o jeito de falar da oficina faz diferença. As demais respostas (preços, estoque, horários livres, confirmação de agendamento) são montadas com dados reais do cadastro, então não há o que personalizar nelas.
+- **null = texto padrão do fluxo:** cada fluxo define o seu texto padrão. null ou texto vazio no `PATCH /oficina` volta a ele.
+- **Até 1024 caracteres:** o limite do WhatsApp para o corpo de uma mensagem com botões ou lista (a de boas-vindas vai junto com o menu). Emoji conta como um caractere.
+- **Sem variáveis no MVP:** o texto é enviado como está (nada de `{nome}` ou `{horario}`). Se as oficinas pedirem, entra depois.
+- **Pausa da oficina inteira x pausa de uma conversa:** `oficina.bot_ativo` (alterado só pelo `PATCH /oficina/bot`) pausa o bot para todos os clientes; é o "desligar o bot" das configurações. A pausa de uma conversa, quando um humano assume o atendimento, é outra coisa (`conversa.atendida_por_humano`, #16). O `PATCH /oficina` recusa `botAtivo`, para que salvar os dados da oficina nunca pause o bot sem querer.
+- **Com o bot pausado, nada se perde:** a mensagem do cliente continua gravada e aparece no painel; o worker só não responde e marca a resposta como decidida. A checagem fica antes de qualquer resposta (eco ou fluxos do bot). O `bot_ativo` é lido na mesma consulta que encontra a oficina ao gravar a mensagem.
+- **Resposta já na fila ainda é enviada:** pausar não cancela os jobs de envio que já estavam na fila. Mensagens recebidas durante a pausa não são respondidas depois que o bot é reativado.
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.

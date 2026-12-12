@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
 import { ErroDeValidacao } from '../erros.ts';
 import {
+  alterarBotAtivo,
   atualizarDadosDaOficina,
   buscarDadosDaOficina,
   FUSOS_HORARIOS_DO_BRASIL,
   validarCapacidadeDeAtendimentos,
   validarFusoHorario,
+  validarMensagemPadrao,
   type AlteracoesDaOficina,
 } from './dados-da-oficina.ts';
 
@@ -155,5 +157,105 @@ describe('alteração do fuso horário no banco (#89)', { skip: !process.env.DAT
     assert.equal(oficina?.fusoHorario, 'America/Recife');
     assert.equal(oficina?.nome, 'Fuso (core)');
     assert.equal(oficina?.capacidadeAtendimentosSimultaneos, 1);
+  });
+});
+
+describe('mensagens padrão da oficina (#34)', () => {
+  it('aceita até 1024 caracteres, com trim; emoji conta como um', () => {
+    assert.equal(validarMensagemPadrao('mensagem de boas-vindas', '  Olá!  '), 'Olá!');
+    assert.equal(validarMensagemPadrao('mensagem de boas-vindas', 'x'.repeat(1024))?.length, 1024);
+    const comEmoji = '🚗'.repeat(1024);
+    assert.equal(validarMensagemPadrao('mensagem de boas-vindas', comEmoji), comEmoji);
+  });
+
+  it('null e texto só com espaços voltam ao padrão (null)', () => {
+    assert.equal(validarMensagemPadrao('mensagem de boas-vindas', null), null);
+    assert.equal(validarMensagemPadrao('mensagem de boas-vindas', '   '), null);
+    assert.equal(validarMensagemPadrao('mensagem de boas-vindas', ''), null);
+  });
+
+  it('recusa 1025 caracteres e o que não é texto, citando a mensagem', () => {
+    assert.throws(
+      () => validarMensagemPadrao('mensagem de fora do horário', 'x'.repeat(1025)),
+      (erro: unknown) => erro instanceof ErroDeValidacao && erro.message === 'A mensagem de fora do horário pode ter no máximo 1024 caracteres',
+    );
+    assert.throws(
+      () => validarMensagemPadrao('mensagem de fora do horário', '🚗'.repeat(1025)),
+      (erro: unknown) => erro instanceof ErroDeValidacao && /no máximo 1024 caracteres/.test(erro.message),
+    );
+    assert.throws(
+      () => validarMensagemPadrao('mensagem de atendimento humano', 123),
+      (erro: unknown) => erro instanceof ErroDeValidacao && /^A mensagem de atendimento humano precisa ser um texto/.test(erro.message),
+    );
+  });
+});
+
+// Teste de integração: precisa do Postgres com as migrações aplicadas.
+describe('mensagens padrão e pausa do bot no banco (#34)', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não definida' }, () => {
+  let pool: PoolDeConexoes;
+  let oficinaId: string;
+
+  before(async () => {
+    pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
+    const oficina = await pool.query<{ id: string }>(`INSERT INTO oficina (nome, nichos) VALUES ('Mensagens (core)', '{mecanica}') RETURNING id`);
+    oficinaId = oficina.rows[0]!.id;
+  });
+
+  after(async () => {
+    await pool.query('DELETE FROM oficina WHERE id = $1', [oficinaId]);
+    await pool.end();
+  });
+
+  it('oficina nova vem com as três mensagens null e o bot ativo', async () => {
+    const oficina = await buscarDadosDaOficina(pool, oficinaId);
+    assert.equal(oficina?.mensagemBoasVindas, null);
+    assert.equal(oficina?.mensagemForaDoHorario, null);
+    assert.equal(oficina?.mensagemAtendimentoHumano, null);
+    assert.equal(oficina?.botAtivo, true);
+  });
+
+  it('grava as três com trim; campo ausente não muda', async () => {
+    const alterada = await atualizarDadosDaOficina(pool, oficinaId, {
+      mensagemBoasVindas: '  Olá! Sou o assistente da oficina.  ',
+      mensagemForaDoHorario: 'Estamos fechados agora.',
+      mensagemAtendimentoHumano: 'Um mecânico já vai te responder.',
+    });
+    assert.equal(alterada?.mensagemBoasVindas, 'Olá! Sou o assistente da oficina.');
+
+    const depoisDeMudarSoUma = await atualizarDadosDaOficina(pool, oficinaId, { mensagemForaDoHorario: 'Voltamos amanhã às 8h.' });
+
+    assert.equal(depoisDeMudarSoUma?.mensagemBoasVindas, 'Olá! Sou o assistente da oficina.');
+    assert.equal(depoisDeMudarSoUma?.mensagemForaDoHorario, 'Voltamos amanhã às 8h.');
+    assert.equal(depoisDeMudarSoUma?.mensagemAtendimentoHumano, 'Um mecânico já vai te responder.');
+  });
+
+  it('null e "   " voltam ao padrão (null no banco)', async () => {
+    const alterada = await atualizarDadosDaOficina(pool, oficinaId, { mensagemBoasVindas: null, mensagemAtendimentoHumano: '   ' });
+
+    assert.equal(alterada?.mensagemBoasVindas, null);
+    assert.equal(alterada?.mensagemAtendimentoHumano, null);
+    const noBanco = await pool.query('SELECT mensagem_boas_vindas, mensagem_atendimento_humano FROM oficina WHERE id = $1', [oficinaId]);
+    assert.deepEqual(noBanco.rows[0], { mensagem_boas_vindas: null, mensagem_atendimento_humano: null });
+  });
+
+  it('mensagem inválida não grava nada, nem os outros campos', async () => {
+    await atualizarDadosDaOficina(pool, oficinaId, { mensagemBoasVindas: 'Antes', nome: 'Mensagens (core)' });
+
+    await assert.rejects(
+      atualizarDadosDaOficina(pool, oficinaId, { nome: 'Não deveria gravar', mensagemForaDoHorario: 'Novo', mensagemBoasVindas: 'x'.repeat(1025) }),
+      (erro: unknown) => erro instanceof ErroDeValidacao && erro.message === 'A mensagem de boas-vindas pode ter no máximo 1024 caracteres',
+    );
+
+    const oficina = await buscarDadosDaOficina(pool, oficinaId);
+    assert.equal(oficina?.nome, 'Mensagens (core)');
+    assert.equal(oficina?.mensagemBoasVindas, 'Antes');
+    assert.equal(oficina?.mensagemForaDoHorario, 'Voltamos amanhã às 8h.');
+  });
+
+  it('alterarBotAtivo pausa e reativa; oficina inexistente devolve null', async () => {
+    assert.equal((await alterarBotAtivo(pool, oficinaId, false))?.botAtivo, false);
+    assert.equal((await buscarDadosDaOficina(pool, oficinaId))?.botAtivo, false);
+    assert.equal((await alterarBotAtivo(pool, oficinaId, true))?.botAtivo, true);
+    assert.equal(await alterarBotAtivo(pool, '00000000-0000-4000-8000-000000000000', false), null);
   });
 });

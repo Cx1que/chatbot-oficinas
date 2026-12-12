@@ -1,5 +1,5 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
-import { atualizarStatusDeEntrega, marcarRespostaDecidida, registrarMensagemRecebida } from '@oficinabot/core';
+import { atualizarStatusDeEntrega, buscarDadosDaOficina, marcarRespostaDecidida, registrarMensagemRecebida } from '@oficinabot/core';
 import { extrairEventosDoWebhook, type EventoMensagemRecebida } from '@oficinabot/whatsapp';
 import type { ResponderMensagem } from './responder-mensagem.ts';
 
@@ -39,7 +39,9 @@ async function decidirResposta(
  *
  * responderMensagem é chamado para mensagem "registrada" e para "duplicada" com
  * resposta ainda pendente; duplicada já decidida e oficina desconhecida nunca
- * geram resposta. Sem ele, o worker só grava (e marca a decisão de não responder).
+ * geram resposta. Sem ele, ou com o bot da oficina pausado (bot_ativo = false), o worker
+ * só grava (e marca a decisão de não responder). Uma resposta que já estava na fila de
+ * envio antes da pausa continua sendo enviada.
  */
 export async function processarWebhookWhatsapp(
   pool: PoolDeConexoes,
@@ -71,7 +73,15 @@ export async function processarWebhookWhatsapp(
             }
             resumo.respostasRetomadas += 1;
           }
-          const enfileirou = await decidirResposta(pool, responderMensagem, {
+          // Bot pausado (oficina.bot_ativo = false): a mensagem fica gravada e aparece no
+          // painel, mas o bot não responde; a decisão de não responder é marcada mesmo assim.
+          // Vale para qualquer resposta (eco ou fluxos do bot). A duplicada com resposta
+          // pendente é rara (o enfileiramento falhou antes) e relê o bot_ativo agora.
+          const botAtivo =
+            resultado.situacao === 'registrada'
+              ? resultado.botAtivo
+              : ((await buscarDadosDaOficina(pool, resultado.oficinaId))?.botAtivo ?? false);
+          const enfileirou = await decidirResposta(pool, botAtivo ? responderMensagem : undefined, {
             evento,
             oficinaId: resultado.oficinaId,
             conversaId: resultado.conversaId,

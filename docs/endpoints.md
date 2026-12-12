@@ -37,9 +37,9 @@ Legenda: ✅ feito · 🔲 planejado
 
 | | Fase | Endpoint | Issue | Resumo |
 |---|---|---|---|---|
-| ✅ | MVP | `GET /oficina` | #3, #89 | Dados da oficina do usuário, inclusive o fuso horário (`fusoHorario`). |
-| ✅ | MVP | `PATCH /oficina` | #3, #24, #30, #89 | Edita nome, nichos, endereço, formas de pagamento, capacidade de atendimentos simultâneos (quantos carros ao mesmo tempo, de 1 a 20) e fuso horário (um dos fusos do Brasil, ex.: America/Manaus). |
-| 🔲 | MVP | `PATCH /oficina/bot` | #34 | Pausa ou reativa o bot. |
+| ✅ | MVP | `GET /oficina` | #3, #34, #89 | Dados da oficina do usuário, inclusive o fuso horário (`fusoHorario`), se o bot está ativo (`botAtivo`) e as mensagens padrão (boas-vindas, fora do horário e atendimento humano; null = texto padrão). |
+| ✅ | MVP | `PATCH /oficina` | #3, #24, #30, #34, #89 | Edita nome, nichos, endereço, formas de pagamento, capacidade de atendimentos simultâneos (quantos carros ao mesmo tempo, de 1 a 20), fuso horário (um dos fusos do Brasil, ex.: America/Manaus) e as mensagens padrão (até 1024 caracteres; null ou vazio volta ao padrão). Não aceita `botAtivo`. |
+| ✅ | MVP | `PATCH /oficina/bot` | #34 | Só o dono. `{ botAtivo: false }` pausa o bot da oficina inteira (as mensagens continuam gravadas, mas o bot não responde); `true` reativa. |
 | ✅ | MVP | `GET /oficina/horarios-funcionamento` | #29 | Os 7 dias (0 = domingo), cada um com suas faixas "HH:MM" ordenadas; o intervalo é o espaço entre faixas e dia sem faixa é fechado. Dono e mecânico. |
 | ✅ | MVP | `PUT /oficina/horarios-funcionamento` | #29 | Só o dono. Corpo `{ dias: [{ diaSemana, faixas: [{ abertura, fechamento }] }] }` com os 7 dias e até 3 faixas por dia, sem sobrepor nem encostar. Substitui a semana inteira de uma vez (apaga e regrava numa transação). |
 | ✅ | MVP | `GET /oficina/bloqueios` | #32 | Feriados, folgas e horários sem atendimento. Sem `?todos`, só os atuais e futuros; com `?todos=true`, também os passados. Dono e mecânico. |
