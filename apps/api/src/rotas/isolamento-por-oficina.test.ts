@@ -61,6 +61,9 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
         'formasPagamento',
         'fusoHorario',
         'id',
+        'mensagemAtendimentoHumano',
+        'mensagemBoasVindas',
+        'mensagemForaDoHorario',
         'nichos',
         'nome',
       ]);
@@ -248,6 +251,112 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
       assert.equal(resposta.json().id, oficinaBId);
       assert.equal(await lerFusoDoBanco(oficinaAId), 'America/Recife');
       assert.equal(await lerFusoDoBanco(oficinaBId), 'America/Rio_Branco');
+    });
+  });
+
+  describe('mensagens padrão (#34)', () => {
+    it('GET devolve as três mensagens (null numa oficina nova) e botAtivo', async () => {
+      const oficinaNovaId = await ambiente.criarOficina();
+      const donoDaOficinaNova = await ambiente.criarUsuarioLogado('dono', oficinaNovaId);
+
+      const oficina = (await requisitar('GET', '/oficina', donoDaOficinaNova)).json();
+
+      assert.equal(oficina.mensagemBoasVindas, null);
+      assert.equal(oficina.mensagemForaDoHorario, null);
+      assert.equal(oficina.mensagemAtendimentoHumano, null);
+      assert.equal(oficina.botAtivo, true);
+    });
+
+    it('PATCH grava as mensagens com trim, e null ou vazio volta ao padrão', async () => {
+      const resposta = await requisitar('PATCH', '/oficina', donoA, {
+        mensagemBoasVindas: '  Olá! 🚗 Como posso ajudar?  ',
+        mensagemForaDoHorario: 'Estamos fechados agora.',
+        mensagemAtendimentoHumano: 'Um mecânico já vai te responder.',
+      });
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().mensagemBoasVindas, 'Olá! 🚗 Como posso ajudar?');
+
+      const oficina = (await requisitar('GET', '/oficina', mecanicoA)).json();
+      assert.equal(oficina.mensagemForaDoHorario, 'Estamos fechados agora.');
+      assert.equal(oficina.mensagemAtendimentoHumano, 'Um mecânico já vai te responder.');
+
+      const voltaAoPadrao = await requisitar('PATCH', '/oficina', donoA, { mensagemForaDoHorario: null, mensagemAtendimentoHumano: '  ' });
+      assert.equal(voltaAoPadrao.json().mensagemForaDoHorario, null);
+      assert.equal(voltaAoPadrao.json().mensagemAtendimentoHumano, null);
+      assert.equal(voltaAoPadrao.json().mensagemBoasVindas, 'Olá! 🚗 Como posso ajudar?');
+    });
+
+    it('mensagem com 1025 caracteres ou numérica responde 400 e nada muda', async () => {
+      await requisitar('PATCH', '/oficina', donoA, { mensagemBoasVindas: 'Antes' });
+
+      const longa = await requisitar('PATCH', '/oficina', donoA, { mensagemBoasVindas: 'x'.repeat(1025) });
+      assert.equal(longa.statusCode, 400);
+      assert.deepEqual(longa.json(), { mensagem: 'A mensagem de boas-vindas pode ter no máximo 1024 caracteres' });
+      assert.equal((await requisitar('PATCH', '/oficina', donoA, { mensagemBoasVindas: 'x'.repeat(1024) })).statusCode, 200);
+      await requisitar('PATCH', '/oficina', donoA, { mensagemBoasVindas: 'Antes' });
+
+      const numerica = await requisitar('PATCH', '/oficina', donoA, { mensagemForaDoHorario: 123 });
+      assert.equal(numerica.statusCode, 400);
+      assert.equal(numerica.json().code, 'FST_ERR_VALIDATION');
+      assert.equal((await requisitar('GET', '/oficina', donoA)).json().mensagemBoasVindas, 'Antes');
+    });
+
+    it('mecânico recebe 403 ao alterar as mensagens', async () => {
+      assert.equal((await requisitar('PATCH', '/oficina', mecanicoA, { mensagemBoasVindas: 'Do mecânico' })).statusCode, 403);
+    });
+  });
+
+  describe('PATCH /oficina/bot (#34)', () => {
+    async function lerBotAtivoDoBanco(oficinaId: string): Promise<boolean> {
+      const resultado = await ambiente.pool.query('SELECT bot_ativo FROM oficina WHERE id = $1', [oficinaId]);
+      return resultado.rows[0].bot_ativo;
+    }
+
+    it('pausa e reativa o bot, respondendo os dados da oficina', async () => {
+      const pausa = await requisitar('PATCH', '/oficina/bot', donoA, { botAtivo: false });
+      assert.equal(pausa.statusCode, 200, pausa.body);
+      assert.equal(pausa.json().id, oficinaAId);
+      assert.equal(pausa.json().botAtivo, false);
+      assert.equal((await requisitar('GET', '/oficina', mecanicoA)).json().botAtivo, false);
+
+      const reativa = await requisitar('PATCH', '/oficina/bot', donoA, { botAtivo: true });
+      assert.equal(reativa.statusCode, 200);
+      assert.equal(reativa.json().botAtivo, true);
+      assert.equal(await lerBotAtivoDoBanco(oficinaAId), true);
+    });
+
+    it('PATCH /oficina com botAtivo responde 400 e não pausa', async () => {
+      const resposta = await requisitar('PATCH', '/oficina', donoA, { botAtivo: false });
+      assert.equal(resposta.statusCode, 400);
+      assert.equal(await lerBotAtivoDoBanco(oficinaAId), true);
+    });
+
+    it('corpo vazio, botAtivo null, "false" em texto ou campo extra respondem 400', async () => {
+      for (const corpo of [{}, { botAtivo: null }, { botAtivo: 'false' }, { botAtivo: false, oficinaId: oficinaBId }]) {
+        const resposta = await requisitar('PATCH', '/oficina/bot', donoA, corpo);
+        assert.equal(resposta.statusCode, 400, `${JSON.stringify(corpo)}: ${resposta.body}`);
+      }
+      assert.equal(await lerBotAtivoDoBanco(oficinaAId), true);
+    });
+
+    it('mecânico e super_admin recebem 403, e sem login 401', async () => {
+      const corpo = { botAtivo: false };
+      assert.equal((await requisitar('PATCH', '/oficina/bot', mecanicoA, corpo)).statusCode, 403);
+      assert.equal((await requisitar('PATCH', '/oficina/bot', superAdmin, corpo)).statusCode, 403);
+      assert.equal((await requisitar('PATCH', '/oficina/bot', undefined, corpo)).statusCode, 401);
+      assert.equal(await lerBotAtivoDoBanco(oficinaAId), true);
+    });
+
+    it('o dono da B não pausa o bot da A', async () => {
+      const resposta = await requisitar('PATCH', '/oficina/bot', donoB, { botAtivo: false });
+      try {
+        assert.equal(resposta.statusCode, 200);
+        assert.equal(resposta.json().id, oficinaBId);
+        assert.equal(await lerBotAtivoDoBanco(oficinaBId), false);
+        assert.equal(await lerBotAtivoDoBanco(oficinaAId), true);
+      } finally {
+        await requisitar('PATCH', '/oficina/bot', donoB, { botAtivo: true });
+      }
     });
   });
 

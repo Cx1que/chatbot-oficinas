@@ -534,7 +534,7 @@
         "tags": [
           "Oficina"
         ],
-        "description": "Dono e mecânico. A oficina vem do login, nunca da URL. Inclui o fuso horário (fusoHorario), em que o horário de funcionamento é lido. super_admin recebe 403.",
+        "description": "Dono e mecânico. A oficina vem do login, nunca da URL. Inclui o fuso horário (fusoHorario), em que o horário de funcionamento é lido, se o bot está ativo (botAtivo) e as mensagens padrão. As mensagens padrão (mensagemBoasVindas, mensagemForaDoHorario e mensagemAtendimentoHumano) são textos personalizados, até 1024 caracteres (emoji conta como um); null ou texto vazio volta ao texto padrão do sistema. super_admin recebe 403.",
         "security": [
           {
             "cookieDeAcesso": []
@@ -604,7 +604,22 @@
                     },
                     "botAtivo": {
                       "type": "boolean",
-                      "description": "Se o bot está respondendo os clientes."
+                      "description": "Se o bot está respondendo os clientes. false: pausado (as mensagens continuam gravadas). Muda pelo PATCH /oficina/bot."
+                    },
+                    "mensagemBoasVindas": {
+                      "type": "string",
+                      "description": "Enviada quando o cliente começa uma conversa, junto com o menu. null: texto padrão do sistema.",
+                      "nullable": true
+                    },
+                    "mensagemForaDoHorario": {
+                      "type": "string",
+                      "description": "Enviada quando o cliente escreve fora do horário de funcionamento. null: texto padrão do sistema.",
+                      "nullable": true
+                    },
+                    "mensagemAtendimentoHumano": {
+                      "type": "string",
+                      "description": "Enviada quando a conversa passa para uma pessoa da oficina. null: texto padrão do sistema.",
+                      "nullable": true
                     }
                   }
                 },
@@ -619,7 +634,10 @@
                   "formasPagamento": "Pix, cartão e dinheiro",
                   "capacidadeAtendimentosSimultaneos": 2,
                   "fusoHorario": "America/Sao_Paulo",
-                  "botAtivo": true
+                  "botAtivo": true,
+                  "mensagemBoasVindas": "Olá! Aqui é a Borracharia da Bia. Como posso ajudar?",
+                  "mensagemForaDoHorario": null,
+                  "mensagemAtendimentoHumano": null
                 }
               }
             }
@@ -735,11 +753,11 @@
         }
       },
       "patch": {
-        "summary": "Altera nome, nichos, endereço, formas de pagamento, capacidade de atendimentos e fuso horário da oficina",
+        "summary": "Altera os dados da oficina: nome, nichos, endereço, pagamento, capacidade, fuso horário e mensagens padrão",
         "tags": [
           "Oficina"
         ],
-        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20 (null, texto ou fração respondem 400): um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. fusoHorario é o fuso IANA da oficina, um dos fusos do Brasil (padrão America/Sao_Paulo; fora da lista ou null respondem 400): o horário de funcionamento é lido nesse fuso. Mudar o fuso não altera agendamentos e bloqueios já gravados, que são instantes. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
+        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20 (null, texto ou fração respondem 400): um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. fusoHorario é o fuso IANA da oficina, um dos fusos do Brasil (padrão America/Sao_Paulo; fora da lista ou null respondem 400): o horário de funcionamento é lido nesse fuso. Mudar o fuso não altera agendamentos e bloqueios já gravados, que são instantes. As mensagens padrão (mensagemBoasVindas, mensagemForaDoHorario e mensagemAtendimentoHumano) são textos personalizados, até 1024 caracteres (emoji conta como um); null ou texto vazio volta ao texto padrão do sistema. Para pausar ou reativar o bot, use o PATCH /oficina/bot: botAtivo aqui responde 400, para não pausar sem querer. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
         "requestBody": {
           "required": true,
           "content": {
@@ -816,6 +834,27 @@
                     ],
                     "description": "Fuso horário IANA da oficina; só fusos do Brasil. Não pode ser null.",
                     "example": "America/Manaus"
+                  },
+                  "mensagemBoasVindas": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "Enviada quando o cliente começa uma conversa, junto com o menu. Até 1024 caracteres (o core confere); null ou vazio: texto padrão do sistema.",
+                    "nullable": true,
+                    "example": "Olá! Aqui é a Borracharia da Bia. Como posso ajudar?"
+                  },
+                  "mensagemForaDoHorario": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "Enviada quando o cliente escreve fora do horário de funcionamento. Até 1024 caracteres (o core confere); null ou vazio: texto padrão do sistema.",
+                    "nullable": true,
+                    "example": "Estamos fechados agora. Respondemos assim que abrirmos!"
+                  },
+                  "mensagemAtendimentoHumano": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "Enviada quando a conversa passa para uma pessoa da oficina. Até 1024 caracteres (o core confere); null ou vazio: texto padrão do sistema.",
+                    "nullable": true,
+                    "example": "Um mecânico já vai continuar o atendimento."
                   }
                 }
               }
@@ -891,7 +930,22 @@
                     },
                     "botAtivo": {
                       "type": "boolean",
-                      "description": "Se o bot está respondendo os clientes."
+                      "description": "Se o bot está respondendo os clientes. false: pausado (as mensagens continuam gravadas). Muda pelo PATCH /oficina/bot."
+                    },
+                    "mensagemBoasVindas": {
+                      "type": "string",
+                      "description": "Enviada quando o cliente começa uma conversa, junto com o menu. null: texto padrão do sistema.",
+                      "nullable": true
+                    },
+                    "mensagemForaDoHorario": {
+                      "type": "string",
+                      "description": "Enviada quando o cliente escreve fora do horário de funcionamento. null: texto padrão do sistema.",
+                      "nullable": true
+                    },
+                    "mensagemAtendimentoHumano": {
+                      "type": "string",
+                      "description": "Enviada quando a conversa passa para uma pessoa da oficina. null: texto padrão do sistema.",
+                      "nullable": true
                     }
                   }
                 },
@@ -906,13 +960,16 @@
                   "formasPagamento": "Pix, cartão e dinheiro",
                   "capacidadeAtendimentosSimultaneos": 2,
                   "fusoHorario": "America/Sao_Paulo",
-                  "botAtivo": true
+                  "botAtivo": true,
+                  "mensagemBoasVindas": "Olá! Aqui é a Borracharia da Bia. Como posso ajudar?",
+                  "mensagemForaDoHorario": null,
+                  "mensagemAtendimentoHumano": null
                 }
               }
             }
           },
           "400": {
-            "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20 ou fuso que não é do Brasil. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "description": "Dados inválidos. Campo não permitido (inclusive botAtivo), corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20, fuso que não é do Brasil ou mensagem padrão com mais de 1024 caracteres. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
             "content": {
               "application/json": {
                 "schema": {
@@ -939,7 +996,304 @@
                       "description": "Detalhe do erro de validação do Fastify (em inglês)."
                     }
                   },
-                  "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20 ou fuso que não é do Brasil. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                  "description": "Dados inválidos. Campo não permitido (inclusive botAtivo), corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20, fuso que não é do Brasil ou mensagem padrão com mais de 1024 caracteres. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos."
+                },
+                "example": {
+                  "mensagem": "Não encontrado"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oficina/bot": {
+      "patch": {
+        "summary": "Pausa ou reativa o bot da oficina",
+        "tags": [
+          "Oficina"
+        ],
+        "description": "Só o dono. botAtivo false pausa o bot da oficina inteira: as mensagens dos clientes continuam gravadas e aparecem no painel, mas o bot não responde. Uma resposta que já estava na fila de envio antes da pausa ainda é enviada. true reativa: as próximas mensagens voltam a ser respondidas (as recebidas durante a pausa não são respondidas depois). Responde os dados da oficina. Corpo vazio, botAtivo null, texto ou qualquer outro campo responde 400.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "botAtivo"
+                ],
+                "properties": {
+                  "botAtivo": {
+                    "type": "boolean",
+                    "description": "false pausa o bot; true reativa.",
+                    "example": false
+                  }
+                }
+              },
+              "examples": {
+                "example1": {
+                  "value": {
+                    "botAtivo": false
+                  }
+                },
+                "example2": {
+                  "value": {
+                    "botAtivo": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dados da oficina, com o botAtivo novo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Dados da oficina, com o botAtivo novo.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "UUID da oficina."
+                    },
+                    "nome": {
+                      "type": "string"
+                    },
+                    "nichos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "mecanica",
+                          "borracharia"
+                        ]
+                      },
+                      "description": "Pelo menos um nicho."
+                    },
+                    "endereco": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "formasPagamento": {
+                      "type": "string",
+                      "description": "Texto livre, ex.: \"Pix, cartão e dinheiro\".",
+                      "nullable": true
+                    },
+                    "capacidadeAtendimentosSimultaneos": {
+                      "type": "integer",
+                      "description": "Quantos carros a oficina atende ao mesmo tempo."
+                    },
+                    "fusoHorario": {
+                      "type": "string",
+                      "enum": [
+                        "America/Noronha",
+                        "America/Belem",
+                        "America/Fortaleza",
+                        "America/Recife",
+                        "America/Araguaina",
+                        "America/Maceio",
+                        "America/Bahia",
+                        "America/Sao_Paulo",
+                        "America/Campo_Grande",
+                        "America/Cuiaba",
+                        "America/Santarem",
+                        "America/Porto_Velho",
+                        "America/Boa_Vista",
+                        "America/Manaus",
+                        "America/Eirunepe",
+                        "America/Rio_Branco"
+                      ],
+                      "description": "Fuso horário IANA da oficina (padrão America/Sao_Paulo). O horário de funcionamento é lido nesse fuso."
+                    },
+                    "botAtivo": {
+                      "type": "boolean",
+                      "description": "Se o bot está respondendo os clientes. false: pausado (as mensagens continuam gravadas). Muda pelo PATCH /oficina/bot."
+                    },
+                    "mensagemBoasVindas": {
+                      "type": "string",
+                      "description": "Enviada quando o cliente começa uma conversa, junto com o menu. null: texto padrão do sistema.",
+                      "nullable": true
+                    },
+                    "mensagemForaDoHorario": {
+                      "type": "string",
+                      "description": "Enviada quando o cliente escreve fora do horário de funcionamento. null: texto padrão do sistema.",
+                      "nullable": true
+                    },
+                    "mensagemAtendimentoHumano": {
+                      "type": "string",
+                      "description": "Enviada quando a conversa passa para uma pessoa da oficina. null: texto padrão do sistema.",
+                      "nullable": true
+                    }
+                  }
+                },
+                "example": {
+                  "id": "2b8e4c1d-7a3f-4b9e-8c6d-1e2f3a4b5c6d",
+                  "nome": "Borracharia da Bia",
+                  "nichos": [
+                    "borracharia",
+                    "mecanica"
+                  ],
+                  "endereco": "Rua das Flores, 120 - Centro",
+                  "formasPagamento": "Pix, cartão e dinheiro",
+                  "capacidadeAtendimentosSimultaneos": 2,
+                  "fusoHorario": "America/Sao_Paulo",
+                  "botAtivo": true,
+                  "mensagemBoasVindas": "Olá! Aqui é a Borracharia da Bia. Como posso ajudar?",
+                  "mensagemForaDoHorario": null,
+                  "mensagemAtendimentoHumano": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. botAtivo ausente, que não é booleano, ou campo não permitido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. botAtivo ausente, que não é booleano, ou campo não permitido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
                 },
                 "example": {
                   "statusCode": 400,
