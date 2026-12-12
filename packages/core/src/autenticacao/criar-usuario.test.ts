@@ -33,7 +33,7 @@ describe('criarUsuario', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não
   before(async () => {
     pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
     const resultado = await pool.query<{ id: string }>(
-      `INSERT INTO oficina (nome, nicho) VALUES ($1, 'borracharia') RETURNING id`,
+      `INSERT INTO oficina (nome, nichos) VALUES ($1, '{borracharia}') RETURNING id`,
       [`Oficina Cadastro ${sufixoUnico}`],
     );
     oficinaId = resultado.rows[0]!.id;

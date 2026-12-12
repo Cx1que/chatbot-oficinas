@@ -30,8 +30,8 @@ Dados públicos do usuário: `{ id, nome, email, perfil, oficina: { id, nome } |
 
 | Fase | Endpoint | O que faz |
 |---|---|---|
-| MVP | `GET /oficina` | Dados da oficina do usuário (dono e mecânico): id, nome, nicho, endereco, formasPagamento, capacidadeAtendimentosSimultaneos, botAtivo. Sem os campos do WhatsApp. ✅ #3 |
-| MVP | `PATCH /oficina` | Edita nome, endereço e formas de pagamento (só dono). Campo ausente não muda; `null` apaga endereço ou formas de pagamento. Campo fora desses três ou nome vazio: 400. Responde os dados atualizados. ✅ #3 |
+| MVP | `GET /oficina` | Dados da oficina do usuário (dono e mecânico): id, nome, nichos (lista), endereco, formasPagamento, capacidadeAtendimentosSimultaneos, botAtivo. Sem os campos do WhatsApp. ✅ #3 |
+| MVP | `PATCH /oficina` | Edita nome, nichos, endereço e formas de pagamento (só dono). Campo ausente não muda; `null` apaga endereço ou formas de pagamento. `nichos`: 1 ou mais de `mecanica` e `borracharia`, sem repetição. Campo fora desses quatro, nome vazio ou nichos inválidos: 400. Responde os dados atualizados. ✅ #3 #24 |
 | MVP | `PATCH /oficina/bot` | Pausa ou reativa o bot. |
 | MVP | `GET /oficina/horarios-funcionamento` | Horários da semana. |
 | MVP | `PUT /oficina/horarios-funcionamento` | Substitui a semana inteira de uma vez (apaga e regrava numa transação). |
@@ -55,10 +55,12 @@ Dados públicos do usuário: `{ id, nome, email, perfil, oficina: { id, nome } |
 
 | Fase | Endpoint | O que faz |
 |---|---|---|
-| MVP | `GET /servicos-padrao` | Catálogo do nicho da oficina, para ela ativar. |
-| MVP | `GET /servicos` | Serviços da oficina, com filtro por ativos. |
-| MVP | `POST /servicos` | Cria a partir de um padrão (copia os dados) ou do zero. |
-| MVP | `PATCH /servicos/:id` | Preço, duração, descrição, ativo. |
+| MVP | `GET /servicos-padrao` | Dono e mecânico. Catálogo padrão dos nichos da oficina; com `?todos=true`, o catálogo inteiro. Cada item: id, nicho, nome, descricao, tipoPrecoSugerido, duracaoEstimadaMinutosSugerida e servicoIdDaOficina (null se ainda não foi ativado). Ordenado por nicho e nome. ✅ #24 |
+| MVP | `GET /servicos` | Dono e mecânico. Serviços da oficina, com `?ativo=true\|false` opcional, ordenados por nome. Cada item: id, nome, descricao, tipoPreco, precoCentavos, duracaoEstimadaMinutos, ativo, servicoPadraoId. ✅ #25 |
+| MVP | `POST /servicos` | Só dono. Com `servicoPadraoId`: ativa do catálogo, copiando nome, descrição, tipo e duração; os campos enviados substituem os do modelo. Sem ele: serviço próprio (`nome` e `tipoPreco` obrigatórios). Responde 201. Modelo inexistente ou regra violada: 400; nome repetido na oficina ou modelo já ativado: 409. `oficinaId` e `ativo` não são aceitos. ✅ #24 #26 #27 |
+| MVP | `PATCH /servicos/:id` | Só dono. Altera nome, descricao, tipoPreco, precoCentavos, duracaoEstimadaMinutos e ativo; campo ausente não muda. Mudar para `sob_avaliacao` apaga o preço; `fixo` e `a_partir_de` exigem preço. Outra oficina, inexistente ou id inválido: 404; nome repetido: 409. ✅ #25 #26 |
+
+Regras dos serviços: nome de 1 a 24 caracteres e descrição até 72 (limites da lista do WhatsApp, emoji conta como um); `fixo` e `a_partir_de` exigem `precoCentavos` (inteiro ≥ 0, em centavos); `sob_avaliacao` não aceita preço; duração de 5 a 1440 minutos ou nula. Desativar não apaga.
 | V2 | `POST /servicos/:id/sugerir-descricao` | O LLM devolve uma sugestão. Não salva: o dono revisa e salva pelo PATCH. |
 
 ## 7. Estoque de pneus

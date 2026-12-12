@@ -15,7 +15,7 @@ describe('registrarMensagemEnviada e janela de 24h', { skip: !process.env.DATABA
   before(async () => {
     pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
     const oficinas = await pool.query<{ id: string; nome: string }>(
-      `INSERT INTO oficina (nome, nicho) VALUES ($1, 'mecanica'), ($2, 'mecanica') RETURNING id, nome`,
+      `INSERT INTO oficina (nome, nichos) VALUES ($1, '{mecanica}'), ($2, '{mecanica}') RETURNING id, nome`,
       [`Envio A ${sufixoUnico}`, `Envio B ${sufixoUnico}`],
     );
     oficinaAId = oficinas.rows.find((oficina) => oficina.nome.startsWith('Envio A'))!.id;

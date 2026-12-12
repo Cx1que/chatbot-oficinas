@@ -4,12 +4,12 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 
 | Fase | Tabela | Para que serve / principais colunas |
 |---|---|---|
-| MVP | `oficina` | O tenant. nome, nicho, endereço, formas de pagamento, capacidade, bot_ativo, IDs do WhatsApp (phone_number_id, WABA), logo_url. |
+| MVP | `oficina` | O tenant. nome, nichos (lista, pelo menos um), endereço, formas de pagamento, capacidade, bot_ativo, IDs do WhatsApp (phone_number_id, WABA), logo_url. |
 | MVP | `usuario` | Acesso ao painel. nome, email, senha_hash, perfil (super_admin, dono; mecanico na V2), oficina_id (nulo para super admin). |
 | MVP | `horario_funcionamento` | dia_semana (0–6), hora_abertura, hora_fechamento. |
 | MVP | `bloqueio_agenda` | Feriados e folgas: inicio, fim, motivo. |
-| MVP | `servico_padrao` | Catálogo por nicho mantido por você: nome, descrição, tipo_preco, duração estimada. |
-| MVP | `servico` | Serviços da oficina: nome, descrição, tipo_preco (fixo, a_partir_de, sob_avaliacao), preco_centavos, duração, ativo. |
+| MVP | `servico_padrao` | Catálogo por nicho mantido por você: nome, descrição, tipo_preco e duração estimada (só sugestões; nunca preço). Nome único por nicho, sem diferenciar maiúsculas. |
+| MVP | `servico` | Serviços da oficina: nome, descrição, tipo_preco (fixo, a_partir_de, sob_avaliacao), preco_centavos, duração, ativo, servico_padrao_id (nulo para serviço próprio). Nome único na oficina sem diferenciar maiúsculas; cada modelo do catálogo ativado no máximo uma vez por oficina. |
 | MVP | `pneu_estoque` | largura, perfil, aro (colunas separadas para busca exata), marca, preco_centavos, quantidade. |
 | MVP | `cliente` | Só o necessário (LGPD): telefone_whatsapp, nome, anonimizado_em. Único por oficina + telefone. |
 | MVP | `veiculo` | cliente_id, modelo, ano, placa (opcional). |
@@ -26,4 +26,6 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 - **whatsapp_message_id UNIQUE:** webhook repetido pela Meta não gera resposta (nem cobrança) duplicada.
 - **categoria_cobranca em cada mensagem enviada:** permite calcular o custo por oficina.
 - **cliente.anonimizado_em:** atende pedidos de exclusão sem quebrar o histórico.
+- **oficina.nichos (`nicho_oficina[]`):** a oficina pode atuar em mecânica e borracharia ao mesmo tempo. Substituiu a coluna `nicho` (um valor só) na migração `oficina-nichos`, que converteu cada oficina para `ARRAY[nicho]`. `CHECK (cardinality(nichos) >= 1)`. O driver `pg` não converte arrays de enum: as consultas leem `nichos::text[]`.
+- **Catálogo padrão por migração:** os 27 serviços padrão (17 de mecânica, 10 de borracharia) entram pela migração `catalogo-servicos-padrao`; o `Down` remove exatamente esses registros e desvincula os serviços de oficina criados a partir deles.
 - **Fora do banco:** arquivos (fotos, áudios, PDFs, logos) no storage de objetos; debounce, fila e locks no Redis.

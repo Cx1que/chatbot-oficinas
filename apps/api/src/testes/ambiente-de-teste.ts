@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
-import { criarUsuario, type PerfilUsuario } from '@oficinabot/core';
+import { criarUsuario, type NichoOficina, type PerfilUsuario } from '@oficinabot/core';
 import { construirApp } from '../app.ts';
 
 export const SENHA_DE_TESTE = 'senha-de-teste-123';
@@ -34,7 +34,8 @@ export interface AmbienteDeTeste {
   pool: PoolDeConexoes;
   /** Valor único desta execução: use em nomes e e-mails para não colidir com outros dados. */
   sufixoUnico: string;
-  criarOficina(dados?: { nome?: string; nicho?: 'mecanica' | 'borracharia'; ativa?: boolean }): Promise<string>;
+  /** Padrão: nichos = ['mecanica'], ativa. */
+  criarOficina(dados?: { nome?: string; nichos?: NichoOficina[]; ativa?: boolean }): Promise<string>;
   criarUsuarioLogado(perfil: PerfilUsuario, oficinaId: string | null): Promise<UsuarioDeTeste>;
   criarClienteComVeiculo(oficinaId: string): Promise<{ clienteId: string; veiculoId: string }>;
   encerrar(): Promise<void>;
@@ -76,8 +77,8 @@ export async function criarAmbienteDeTeste(): Promise<AmbienteDeTeste> {
     async criarOficina(dados = {}) {
       contadorDeRegistros += 1;
       const resultado = await pool.query<{ id: string }>(
-        `INSERT INTO oficina (nome, nicho, ativa) VALUES ($1, $2, $3) RETURNING id`,
-        [dados.nome ?? `Oficina ${contadorDeRegistros} ${sufixoUnico}`, dados.nicho ?? 'mecanica', dados.ativa ?? true],
+        `INSERT INTO oficina (nome, nichos, ativa) VALUES ($1, $2::nicho_oficina[], $3) RETURNING id`,
+        [dados.nome ?? `Oficina ${contadorDeRegistros} ${sufixoUnico}`, dados.nichos ?? ['mecanica'], dados.ativa ?? true],
       );
       const oficinaId = resultado.rows[0]!.id;
       oficinasCriadas.push(oficinaId);

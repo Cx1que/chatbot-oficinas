@@ -52,7 +52,7 @@ describe('rotas /auth', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não 
 
   before(async () => {
     pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
-    const resultado = await pool.query<{ id: string }>(`INSERT INTO oficina (nome, nicho) VALUES ('Borracharia do Teste', 'borracharia') RETURNING id`);
+    const resultado = await pool.query<{ id: string }>(`INSERT INTO oficina (nome, nichos) VALUES ('Borracharia do Teste', '{borracharia}') RETURNING id`);
     oficinaId = resultado.rows[0]!.id;
     usuarioId = await criarUsuario(pool, { nome: 'Dono Teste', email: emailDoDono, perfil: 'dono', oficinaId, senha: SENHA });
 
