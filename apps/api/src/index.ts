@@ -35,6 +35,7 @@ const app = construirApp({
       await filaWebhookWhatsapp.add('webhook', dadosJob);
     },
   },
+  documentacao: { paginaHabilitada: configuracao.documentacaoHabilitada },
   autenticacao: {
     pool: poolDoBanco,
     jwtSegredo: configuracao.jwtSegredo,

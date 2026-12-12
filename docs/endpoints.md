@@ -1,135 +1,140 @@
-# Endpoints da API
+# Endpoints da API (índice)
 
-Endpoints do back-end consumidos pelo painel (e o webhook, chamado pela Meta).
+Índice do que está **planejado** e do que já está **feito**, com a issue de cada rota.
 
-- O `oficina_id` vem sempre do token de login, nunca da URL ou do corpo.
-- Rotas de oficina: 401 sem login, 403 se o perfil não pode usar a rota (o super_admin ainda não acessa rotas de oficina), 404 para recurso inexistente, de outra oficina ou com id que não é UUID. Regras e checklist: seção "Isolamento por oficina" em `docs/arquitetura.md`.
-- O bot (worker) **não** chama esses endpoints por HTTP: usa as mesmas funções da camada de serviço (`packages/core`), para a regra de negócio ficar num lugar só.
+**Os detalhes das rotas feitas (campos, regras, exemplos e códigos de resposta) vêm das próprias rotas, no padrão OpenAPI:**
+
+- página interativa: `/docs`, com a API rodando e `API_DOCUMENTACAO=1` (veja "Documentação da API" em `docs/arquitetura.md`);
+- arquivo: [`docs/openapi.json`](openapi.json), gerado por `pnpm docs:api` e conferido por teste.
+
+Regras gerais:
+
+- O `oficina_id` vem sempre do login, nunca da URL, da query string ou do corpo.
+- Rotas de oficina: 401 sem login, 403 se o perfil não pode usar a rota (o super_admin ainda não acessa rotas de oficina), 404 para recurso inexistente, de outra oficina ou com id que não é UUID. Regras e checklist: "Isolamento por oficina" em `docs/arquitetura.md`.
+- O bot (worker) **não** chama esses endpoints por HTTP: usa as mesmas funções do `packages/core`.
+
+Legenda: ✅ feito · 🔲 planejado
 
 ## 1. Webhook do WhatsApp (público, chamado pela Meta)
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /webhooks/whatsapp` | Verificação inicial: confere o token e devolve o hub.challenge. |
-| MVP | `POST /webhooks/whatsapp` | Recebe mensagens e status. Valida a assinatura (X-Hub-Signature-256), enfileira no Redis e responde 200 na hora. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| ✅ | MVP | `GET /webhooks/whatsapp` | #2 | Verificação do webhook: devolve o hub.challenge. |
+| ✅ | MVP | `POST /webhooks/whatsapp` | #2 | Recebe mensagens e status, confere a assinatura e enfileira. |
 
 ## 2. Autenticação
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `POST /auth/login` | Corpo `{ email, senha }`. Sucesso: 200 com os dados públicos do usuário e os cookies `token_acesso` e `token_renovacao`. Qualquer falha: 401 "E-mail ou senha inválidos". ✅ #7 |
-| MVP | `POST /auth/refresh` | Lê o cookie `token_renovacao`, revoga-o e emite novos cookies (rotação); responde 200 com os dados públicos. Token reusado revoga todas as sessões do usuário. Falha: 401 e limpa os cookies. ✅ #7 |
-| MVP | `POST /auth/logout` | Revoga a sessão do cookie de renovação (se houver), limpa os cookies, 204. Idempotente. ✅ #7 |
-| MVP | `POST /auth/esqueci-senha` | Inicia a recuperação de senha. (#8) |
-| MVP | `POST /auth/redefinir-senha` | Grava a nova senha. (#8) |
-| MVP | `GET /auth/me` | Exige o cookie `token_acesso`. Dados do usuário logado e da oficina, relidos do banco; 401 se o usuário ou a oficina ficaram inativos. O front monta o menu conforme o perfil. ✅ #7 |
-
-Dados públicos do usuário: `{ id, nome, email, perfil, oficina: { id, nome } | null }`. Detalhes (cookies, validades, rotação): seção "Autenticação do painel" em `docs/arquitetura.md`.
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| ✅ | MVP | `POST /auth/login` | #7 | Login com e-mail e senha; cookies de sessão. |
+| ✅ | MVP | `POST /auth/refresh` | #7 | Renova a sessão (rotação do token de renovação). |
+| ✅ | MVP | `POST /auth/logout` | #7 | Encerra a sessão e apaga os cookies. |
+| ✅ | MVP | `GET /auth/me` | #7 | Dados do usuário logado e da oficina. |
+| 🔲 | MVP | `POST /auth/esqueci-senha` | #8 | Inicia a recuperação de senha. |
+| 🔲 | MVP | `POST /auth/redefinir-senha` | #8 | Grava a nova senha. |
 
 ## 3. Oficina e configurações
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /oficina` | Dados da oficina do usuário (dono e mecânico): id, nome, nichos (lista), endereco, formasPagamento, capacidadeAtendimentosSimultaneos, botAtivo. Sem os campos do WhatsApp. ✅ #3 |
-| MVP | `PATCH /oficina` | Edita nome, nichos, endereço e formas de pagamento (só dono). Campo ausente não muda; `null` apaga endereço ou formas de pagamento. `nichos`: 1 ou mais de `mecanica` e `borracharia`, sem repetição. Campo fora desses quatro, nome vazio ou nichos inválidos: 400. Responde os dados atualizados. ✅ #3 #24 |
-| MVP | `PATCH /oficina/bot` | Pausa ou reativa o bot. |
-| MVP | `GET /oficina/horarios-funcionamento` | Horários da semana. |
-| MVP | `PUT /oficina/horarios-funcionamento` | Substitui a semana inteira de uma vez (apaga e regrava numa transação). |
-| MVP | `GET \| POST \| DELETE /oficina/bloqueios` | Feriados e folgas. |
-| V2 | `POST /oficina/logo` | Upload da logo para o storage; salva a URL (usada no PDF do orçamento). |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| ✅ | MVP | `GET /oficina` | #3 | Dados da oficina do usuário. |
+| ✅ | MVP | `PATCH /oficina` | #3, #24 | Edita nome, nichos, endereço e formas de pagamento. |
+| 🔲 | MVP | `PATCH /oficina/bot` | #34 | Pausa ou reativa o bot. |
+| 🔲 | MVP | `GET /oficina/horarios-funcionamento` | #29 | Horários da semana. |
+| 🔲 | MVP | `PUT /oficina/horarios-funcionamento` | #29 | Substitui a semana inteira de uma vez (apaga e regrava numa transação). |
+| 🔲 | MVP | `GET \| POST \| DELETE /oficina/bloqueios` | #32 | Feriados e folgas. |
+| 🔲 | V2 | `POST /oficina/logo` | #54 | Upload da logo para o storage (usada no PDF do orçamento). |
 
 ## 4. Conexão com o WhatsApp
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `POST /oficina/whatsapp/conectar` | Recebe o código do Embedded Signup; troca pelo token, registra o número, inscreve o app nos webhooks e salva os IDs. |
-| MVP | `GET /oficina/whatsapp/status` | Mostra se está conectado e a nota de qualidade do número (verde/amarela/vermelha). |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | MVP | `POST /oficina/whatsapp/conectar` | #35 | Embedded Signup: troca o código pelo token, registra o número e inscreve o app nos webhooks. |
+| 🔲 | MVP | `GET /oficina/whatsapp/status` | #35, #37 | Conexão e nota de qualidade do número. |
 
 ## 5. Usuários da oficina (só o dono)
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| V2 | `GET \| POST \| PATCH \| DELETE /usuarios` | O dono gerencia os mecânicos. No DELETE, desativar em vez de apagar. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | V2 | `GET \| POST \| PATCH \| DELETE /usuarios` | #40 | O dono gerencia os mecânicos (DELETE desativa). |
 
 ## 6. Serviços
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /servicos-padrao` | Dono e mecânico. Catálogo padrão dos nichos da oficina; com `?todos=true`, o catálogo inteiro. Cada item: id, nicho, nome, descricao, tipoPrecoSugerido, duracaoEstimadaMinutosSugerida e servicoIdDaOficina (null se ainda não foi ativado). Ordenado por nicho e nome. ✅ #24 |
-| MVP | `GET /servicos` | Dono e mecânico. Serviços da oficina, com `?ativo=true\|false` opcional, ordenados por nome. Cada item: id, nome, descricao, tipoPreco, precoCentavos, duracaoEstimadaMinutos, ativo, servicoPadraoId. ✅ #25 |
-| MVP | `POST /servicos` | Só dono. Com `servicoPadraoId`: ativa do catálogo, copiando nome, descrição, tipo e duração; os campos enviados substituem os do modelo. Sem ele: serviço próprio (`nome` e `tipoPreco` obrigatórios). Responde 201. Modelo inexistente ou regra violada: 400; nome repetido na oficina ou modelo já ativado: 409. `oficinaId` e `ativo` não são aceitos. ✅ #24 #26 #27 |
-| MVP | `PATCH /servicos/:id` | Só dono. Altera nome, descricao, tipoPreco, precoCentavos, duracaoEstimadaMinutos e ativo; campo ausente não muda. Mudar para `sob_avaliacao` apaga o preço; `fixo` e `a_partir_de` exigem preço. Outra oficina, inexistente ou id inválido: 404; nome repetido: 409. ✅ #25 #26 |
-
-Regras dos serviços: nome de 1 a 24 caracteres e descrição até 72 (limites da lista do WhatsApp, emoji conta como um); `fixo` e `a_partir_de` exigem `precoCentavos` (inteiro ≥ 0, em centavos); `sob_avaliacao` não aceita preço; duração de 5 a 1440 minutos ou nula. Desativar não apaga.
-| V2 | `POST /servicos/:id/sugerir-descricao` | O LLM devolve uma sugestão. Não salva: o dono revisa e salva pelo PATCH. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| ✅ | MVP | `GET /servicos-padrao` | #24 | Catálogo padrão dos nichos da oficina (ou todos). |
+| ✅ | MVP | `GET /servicos` | #25 | Serviços da oficina, com filtro por ativo. |
+| ✅ | MVP | `POST /servicos` | #24, #26, #27 | Ativa do catálogo ou cria serviço próprio. |
+| ✅ | MVP | `PATCH /servicos/:id` | #25, #26 | Altera, desativa e reativa um serviço. |
+| 🔲 | V2 | `POST /servicos/:id/sugerir-descricao` | #49 | O LLM sugere a descrição; o dono revisa e salva pelo PATCH. |
 
 ## 7. Estoque de pneus
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /pneus?largura=&perfil=&aro=` | Busca por medida. |
-| MVP | `POST \| PATCH \| DELETE /pneus/:id` | Cadastro e ajuste de preço e quantidade. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | MVP | `GET /pneus?largura=&perfil=&aro=` | #28 | Busca por medida. |
+| 🔲 | MVP | `POST \| PATCH \| DELETE /pneus/:id` | #28 | Cadastro e ajuste de preço e quantidade. |
 
 ## 8. Clientes e veículos
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /clientes?busca=` | Busca por nome ou telefone, paginada. |
-| MVP | `GET /clientes/:id` | Detalhe com veículos (dono e mecânico): id, nome, telefoneWhatsapp, criadoEm e veiculos (id, modelo, ano, placa). Anonimizado: nome, telefone e placa nulos. Outra oficina, inexistente ou id inválido: 404. O histórico completo entra na V2. ✅ #3 |
-| MVP | `PATCH /clientes/:id` | Corrige o nome. |
-| MVP | `POST /clientes/:id/veiculos` | Adiciona veículo. |
-| MVP | `PATCH /veiculos/:id` | Edita veículo. |
-| V2 | `POST /clientes/:id/anonimizar` | Pedido de exclusão (LGPD): limpa os dados pessoais e preenche anonimizado_em. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| ✅ | MVP | `GET /clientes/:id` | #3, #33 | Detalhe do cliente com os veículos (o histórico completo entra na V2). |
+| 🔲 | MVP | `GET /clientes?busca=` | #33 | Busca por nome ou telefone, paginada. |
+| 🔲 | MVP | `PATCH /clientes/:id` | #33 | Corrige o nome. |
+| 🔲 | MVP | `POST /clientes/:id/veiculos` | #33 | Adiciona veículo. |
+| 🔲 | MVP | `PATCH /veiculos/:id` | #33 | Edita veículo. |
+| 🔲 | V2 | `POST /clientes/:id/anonimizar` | #39 | Pedido de exclusão (LGPD): limpa os dados pessoais. |
 
 ## 9. Agenda
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /agenda/horarios-disponiveis?data=&servicoId=` | Calcula os horários livres (funcionamento, bloqueios, capacidade, duração, agendamentos). Mesma função usada pelo bot. |
-| MVP | `GET /agendamentos?inicio=&fim=&status=` | Lista para as visões de dia e semana. |
-| MVP | `GET /agendamentos/:id` | O card completo (cliente, veículo, anexos, orçamento). |
-| MVP | `POST /agendamentos` | O dono cria pelo painel; revalida a disponibilidade antes de gravar. |
-| MVP | `PATCH /agendamentos/:id` | Remarcar ou editar a descrição. |
-| MVP | `PATCH /agendamentos/:id/status` | Muda o status. Na V2, também dispara a mensagem ao cliente (ex.: "pronto"). |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | MVP | `GET /agenda/horarios-disponiveis?data=&servicoId=` | #13, #31 | Horários livres (funcionamento, bloqueios, capacidade, duração). Mesma função usada pelo bot. |
+| 🔲 | MVP | `GET /agendamentos?inicio=&fim=&status=` | #31 | Lista para as visões de dia e semana. |
+| 🔲 | MVP | `GET /agendamentos/:id` | #31 | O card completo (cliente, veículo, anexos, orçamento). |
+| 🔲 | MVP | `POST /agendamentos` | #31 | O dono cria pelo painel; revalida a disponibilidade. |
+| 🔲 | MVP | `PATCH /agendamentos/:id` | #31 | Remarcar ou editar a descrição. |
+| 🔲 | MVP | `PATCH /agendamentos/:id/status` | #31, #58 | Muda o status (na V2, avisa o cliente). |
 
 ## 10. Orçamento
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| V2 | `PUT /agendamentos/:id/orcamento` | Cria ou edita o rascunho (valor e descrição). Bloqueia a edição depois de enviado. |
-| V2 | `POST /agendamentos/:id/orcamento/enviar` | Gera o PDF com a logo, salva no storage e envia pelo WhatsApp (interativa ou template, conforme a janela de 24h). |
-| V2 | `GET /agendamentos/:id/orcamento/pdf` | O dono visualiza o PDF. Aprovação/recusa do cliente chega pelo webhook. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | V2 | `PUT /agendamentos/:id/orcamento` | #51 | Cria ou edita o rascunho (valor e descrição). |
+| 🔲 | V2 | `POST /agendamentos/:id/orcamento/enviar` | #43, #52 | Gera o PDF e envia pelo WhatsApp. |
+| 🔲 | V2 | `GET /agendamentos/:id/orcamento/pdf` | #53 | O dono visualiza o PDF. |
 
 ## 11. Conversas
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /conversas?situacao=` | Lista, com "aguardando humano" no topo. |
-| MVP | `GET /conversas/:id/mensagens` | Histórico paginado (mais recentes primeiro). |
-| MVP | `POST /conversas/:id/assumir` | Humano assume; bot pausa nessa conversa. |
-| MVP | `POST /conversas/:id/devolver-ao-bot` | Devolve a conversa ao bot. |
-| MVP | `POST /conversas/:id/mensagens` | O dono responde pelo painel. Com a janela de 24h fechada, retorna erro (só template). |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | MVP | `GET /conversas?situacao=` | #21 | Lista, com "aguardando humano" no topo. |
+| 🔲 | MVP | `GET /conversas/:id/mensagens` | #21 | Histórico paginado. |
+| 🔲 | MVP | `POST /conversas/:id/assumir` | #16, #22 | Humano assume; bot pausa nessa conversa. |
+| 🔲 | MVP | `POST /conversas/:id/devolver-ao-bot` | #22 | Devolve a conversa ao bot. |
+| 🔲 | MVP | `POST /conversas/:id/mensagens` | #23 | O dono responde pelo painel (fora da janela de 24h, erro). |
 
 ## 12. Painel, relatórios e tempo real
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `GET /painel/hoje` | Endpoint agregado: agendamentos do dia, conversas pendentes, orçamentos a preencher. |
-| V2 | `GET /relatorios/resumo?periodo=` | Métricas do período. |
-| V2 | `GET /eventos (SSE) ou WebSocket` | Avisa o painel de mensagem nova, agendamento do bot ou orçamento respondido. No MVP, polling resolve. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | MVP | `GET /painel/hoje` | #19, #20 | Agendamentos do dia e pendências. |
+| 🔲 | V2 | `GET /relatorios/resumo?periodo=` | #60, #61 | Métricas do período. |
+| 🔲 | V2 | `GET /eventos` (SSE ou WebSocket) | #48 | Avisa o painel de novidades. No MVP, polling resolve. |
 
 ## 13. Super admin (prefixo /admin, só perfil super_admin)
 
-| Fase | Endpoint | O que faz |
-|---|---|---|
-| MVP | `/admin/oficinas` | Cadastro, ativação e desativação de oficinas. |
-| MVP | `/admin/erros` | Falhas de envio e de processamento. |
-| V2 | `/admin/oficinas/:id/custos` | Mensagens por categoria e custo estimado. |
-| V2 | `/admin/servicos-padrao` | Manutenção do catálogo por nicho. |
+| | Fase | Endpoint | Issue | Resumo |
+|---|---|---|---|---|
+| 🔲 | MVP | `/admin/oficinas` | #36 | Cadastro, ativação e desativação de oficinas. |
+| 🔲 | MVP | `/admin/erros` | #38 | Falhas de envio e de processamento. |
+| 🔲 | V2 | `/admin/oficinas/:id/custos` | #63 | Mensagens por categoria e custo estimado. |
+| 🔲 | V2 | `/admin/servicos-padrao` | #65 | Manutenção do catálogo por nicho. |
 
 ## Ferramenta de desenvolvimento: simulador do WhatsApp (`apps/simulador`)
 
-**Não faz parte da API do produto.** Servidor separado (`pnpm simulador:dev`, porta `SIMULADOR_PORTA`, padrão 3100), só em `127.0.0.1`, que faz o papel da Meta enquanto o acesso à Cloud API está pendente. Detalhes em `docs/arquitetura.md` ("Simulador do WhatsApp"). ✅ #78
+**Não faz parte da API do produto** (não aparece no `/docs`). Servidor separado (`pnpm simulador:dev`, porta `SIMULADOR_PORTA`, padrão 3100), só em `127.0.0.1`, que faz o papel da Meta enquanto o acesso à Cloud API está pendente. Detalhes em `docs/arquitetura.md` ("Simulador do WhatsApp"). ✅ #78
 
 | Endpoint | O que faz |
 |---|---|

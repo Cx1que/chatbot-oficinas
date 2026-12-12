@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { registrarAcessoDaOficina } from './autenticacao/acesso-da-oficina.ts';
 import { registrarAutenticacao, type OpcoesDeAutenticacao } from './autenticacao/registrar-autenticacao.ts';
+import { registrarDocumentacao, type OpcoesDaDocumentacao } from './documentacao/registrar-documentacao.ts';
 import { rotasAutenticacao, type OpcoesRotasAutenticacao } from './rotas/autenticacao.ts';
 import { rotasClientes } from './rotas/clientes.ts';
 import { rotasOficina } from './rotas/oficina.ts';
@@ -10,6 +11,8 @@ import { rotasWebhookWhatsapp, type OpcoesRotasWebhookWhatsapp } from './rotas/w
 export interface DependenciasDaApp {
   webhookWhatsapp: OpcoesRotasWebhookWhatsapp;
   autenticacao: OpcoesDeAutenticacao & OpcoesRotasAutenticacao;
+  /** Página /docs (API_DOCUMENTACAO). Ausente = desligada; o documento OpenAPI existe sempre. */
+  documentacao?: OpcoesDaDocumentacao;
   logger?: FastifyServerOptions['logger'];
 }
 
@@ -22,6 +25,8 @@ export function construirApp(dependencias: DependenciasDaApp): FastifyInstance {
     // quem manda oficinaId no corpo fica sabendo que o campo não é aceito.
     ajv: { customOptions: { removeAdditional: false } },
   });
+  // Antes das rotas: só o que for registrado depois entra no documento OpenAPI.
+  registrarDocumentacao(app, dependencias.documentacao ?? { paginaHabilitada: false });
   registrarAutenticacao(app, dependencias.autenticacao);
   registrarAcessoDaOficina(app);
 

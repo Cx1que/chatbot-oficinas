@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { assinaturaDoWebhookEhValida, type DadosJobWebhookWhatsapp } from '@oficinabot/whatsapp';
+import { ESQUEMA_ROTA_RECEBER_WEBHOOK, ESQUEMA_ROTA_VERIFICAR_WEBHOOK } from '../esquemas/webhook-whatsapp.ts';
 
 export interface OpcoesRotasWebhookWhatsapp {
   /** Token combinado com a Meta na configuração do webhook (verificação do GET). */
@@ -25,7 +26,7 @@ export async function rotasWebhookWhatsapp(app: FastifyInstance, opcoes: OpcoesR
     concluir(null, corpo);
   });
 
-  app.get<{ Querystring: ParametrosVerificacaoWebhook }>('/webhooks/whatsapp', async (requisicao, resposta) => {
+  app.get<{ Querystring: ParametrosVerificacaoWebhook }>('/webhooks/whatsapp', { schema: ESQUEMA_ROTA_VERIFICAR_WEBHOOK }, async (requisicao, resposta) => {
     const { 'hub.mode': modo, 'hub.verify_token': tokenRecebido, 'hub.challenge': desafio } = requisicao.query;
 
     if (modo === 'subscribe' && tokenRecebido === opcoes.tokenDeVerificacao && desafio) {
@@ -34,7 +35,8 @@ export async function rotasWebhookWhatsapp(app: FastifyInstance, opcoes: OpcoesR
     return resposta.code(403).send();
   });
 
-  app.post('/webhooks/whatsapp', async (requisicao, resposta) => {
+  // Sem esquema de body: o corpo chega bruto (Buffer) para conferir a assinatura.
+  app.post('/webhooks/whatsapp', { schema: ESQUEMA_ROTA_RECEBER_WEBHOOK }, async (requisicao, resposta) => {
     const corpoBruto = requisicao.body;
     const cabecalhoAssinatura = requisicao.headers['x-hub-signature-256'];
 

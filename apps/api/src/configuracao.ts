@@ -9,6 +9,8 @@ export interface ConfiguracaoDaApi {
   urlBanco: string;
   jwtSegredo: string;
   cookieSeguro: boolean;
+  /** API_DOCUMENTACAO=1 liga a página /docs. Desligada em produção. */
+  documentacaoHabilitada: boolean;
 }
 
 export function lerConfiguracaoDaApi(): ConfiguracaoDaApi {
@@ -24,5 +26,6 @@ export function lerConfiguracaoDaApi(): ConfiguracaoDaApi {
     jwtSegredo: lerVariavelObrigatoria('JWT_SEGREDO'),
     // 0 no desenvolvimento local (http://localhost); 1 em produção, com HTTPS.
     cookieSeguro: lerInteiroOpcional('COOKIE_SEGURO', 0, 0, 1) === 1,
+    documentacaoHabilitada: lerInteiroOpcional('API_DOCUMENTACAO', 0, 0, 1) === 1,
   };
 }
