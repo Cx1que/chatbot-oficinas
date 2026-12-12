@@ -1,10 +1,8 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { PoolDeConexoes } from '@oficinabot/banco';
 import {
   alterarPneu,
   criarPneu,
-  ErroDeConflito,
-  ErroDeValidacao,
   excluirPneu,
   listarPneus,
   type AlteracoesDoPneu,
@@ -18,23 +16,13 @@ import {
   ESQUEMA_ROTA_EXCLUIR_PNEU,
   ESQUEMA_ROTA_LISTAR_PNEUS,
 } from '../esquemas/pneus.ts';
+import { responderErroDeNegocio } from './responder-erro-de-negocio.ts';
 
 // Estoque de pneus por medida (issue #28). Dono e mecânico consultam; só o dono cadastra,
 // altera e exclui. Os esquemas ficam em esquemas/pneus.ts; as regras, no core.
 
 export interface OpcoesRotasPneus {
   pool: PoolDeConexoes;
-}
-
-/** ErroDeValidacao → 400, ErroDeConflito → 409; o resto sobe (500). */
-function responderErroDeNegocio(erro: unknown, resposta: FastifyReply) {
-  if (erro instanceof ErroDeValidacao) {
-    return resposta.code(400).send({ mensagem: erro.message });
-  }
-  if (erro instanceof ErroDeConflito) {
-    return resposta.code(409).send({ mensagem: erro.message });
-  }
-  throw erro;
 }
 
 export async function rotasPneus(app: FastifyInstance, opcoes: OpcoesRotasPneus): Promise<void> {
