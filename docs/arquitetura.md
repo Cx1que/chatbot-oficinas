@@ -120,6 +120,20 @@ Cada oficina só enxerga e altera os próprios dados. No bot, a oficina vem do `
 - [ ] Id da URL conferido com `ehUuid`; não encontrado ou de outra oficina → `null` no core → 404 na rota.
 - [ ] Esquema do corpo com `additionalProperties: false`.
 - [ ] Teste de isolamento com o helper `apps/api/src/testes/ambiente-de-teste.ts`: duas oficinas, o usuário da A pedindo o recurso da B recebe 404 com o mesmo corpo de um id inexistente, e o dado da B não muda.
+- [ ] Esquema documentado em `apps/api/src/esquemas/<módulo>.ts`: `summary`, `description` (perfis, regras e o que cada erro significa), `tags`, `security: EXIGE_LOGIN`, `params`/`querystring` descritos, corpo com `description` e `examples` em cada campo, e `response` para o sucesso e cada erro possível (use `RESPOSTAS_DE_ERRO`).
+- [ ] O esquema de resposta lista **todos** os campos que a rota devolve, com os tipos certos (inclusive `null`): ele filtra a resposta.
+- [ ] `pnpm docs:api` e `docs/openapi.json` no mesmo commit (um teste confere).
+
+## Documentação da API (OpenAPI, issue #83)
+
+A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI 3), então não fica desatualizada como um texto escrito à mão.
+
+- **Onde fica:** os esquemas ficam em `apps/api/src/esquemas`, um arquivo por módulo, mais `comuns.ts` com o que se repete: o esquema de erro, as respostas de erro mais comuns, o parâmetro `:id` e a segurança por cookie. O registro do swagger fica em `apps/api/src/documentacao` e acontece **antes** das rotas: só as rotas registradas depois entram no documento.
+- **Página interativa `/docs`** (`@fastify/swagger-ui`): só existe com `API_DOCUMENTACAO=1` no `.env`. Desligada (padrão e produção), `/docs` responde 404. Rotas agrupadas por módulo (tags), com campos, regras, exemplos e códigos de resposta; as que exigem login têm cadeado (cookie `token_acesso`).
+- **Arquivo `docs/openapi.json`:** `pnpm docs:api` monta a aplicação sem abrir porta e sem banco nem Redis (dependências falsas) e grava o documento. Não depende do `.env` nem da máquina (sem `servers`), então sai igual em qualquer computador. Fica versionado para a mudança na API aparecer na revisão do PR; um teste falha se ele estiver desatualizado.
+- **Cuidado: o esquema de resposta filtra.** No Fastify, campo que não está no esquema de resposta some sem aviso, e tipo errado pode converter o valor. Por isso cada esquema lista todos os campos, com `null` onde a rota devolve nulo. O esquema de erro aceita os dois formatos que existem: `{ mensagem }` (regras da aplicação) e `{ statusCode, code, error, message }` (validação e erros inesperados do Fastify), sem campos obrigatórios. Assim nenhum dos dois perde conteúdo.
+- **Webhook:** o `POST /webhooks/whatsapp` não tem esquema de corpo, porque precisa dos bytes exatos para conferir a assinatura. O formato do corpo fica descrito na `description`.
+- **Testes:** toda rota tem `summary`, `tags` e respostas; o `docs/openapi.json` está atualizado; `/docs` responde 404 desligado e a página ligado.
 
 ## Catálogo de serviços (issues #24 a #27)
 
