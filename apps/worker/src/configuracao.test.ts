@@ -4,7 +4,6 @@ import { lerConfiguracaoDoWorker } from './configuracao.ts';
 
 const VARIAVEIS_USADAS = [
   'WORKER_JOBS_SIMULTANEOS',
-  'WORKER_RESPOSTA_ECO',
   'REDIS_URL',
   'DATABASE_URL',
   'WHATSAPP_API_URL',
@@ -53,15 +52,6 @@ describe('lerConfiguracaoDoWorker: WORKER_JOBS_SIMULTANEOS', () => {
 });
 
 describe('lerConfiguracaoDoWorker: envio pelo WhatsApp', () => {
-  it('WORKER_RESPOSTA_ECO desligado por padrão, ligado com 1 e recusa outros valores', () => {
-    delete process.env.WORKER_RESPOSTA_ECO;
-    assert.equal(lerConfiguracaoDoWorker().respostaEco, false);
-    process.env.WORKER_RESPOSTA_ECO = '1';
-    assert.equal(lerConfiguracaoDoWorker().respostaEco, true);
-    process.env.WORKER_RESPOSTA_ECO = '2';
-    assert.throws(() => lerConfiguracaoDoWorker(), /WORKER_RESPOSTA_ECO inválida: "2". Use um inteiro de 0 a 1/);
-  });
-
   it('exige WHATSAPP_API_URL e WHATSAPP_TOKEN_ACESSO', () => {
     delete process.env.WHATSAPP_TOKEN_ACESSO;
     assert.throws(() => lerConfiguracaoDoWorker(), /WHATSAPP_TOKEN_ACESSO não definida/);
