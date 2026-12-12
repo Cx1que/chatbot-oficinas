@@ -1,3 +1,4 @@
+import AjvCompiler from '@fastify/ajv-compiler';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { registrarAcessoDaOficina } from './autenticacao/acesso-da-oficina.ts';
 import { registrarAutenticacao, type OpcoesDeAutenticacao } from './autenticacao/registrar-autenticacao.ts';
@@ -18,6 +19,31 @@ export interface DependenciasDaApp {
   logger?: FastifyServerOptions['logger'];
 }
 
+const construirValidadorDoFastify = AjvCompiler();
+
+/**
+ * Sem conversão de tipos no corpo; com conversão na query, nos params e nos headers (issue #91).
+ *
+ * O Fastify valida com o Ajv usando coerceTypes: "35000" (texto) passaria num campo integer e
+ * null viraria false num campo boolean. No corpo, que é JSON e já traz os tipos, isso aceitaria
+ * dados fora do contrato documentado e faria a API se comportar diferente do bot (que chama o
+ * core direto). Na query e na URL tudo chega como texto, então a conversão continua (?aro=14).
+ *
+ * Usa o mesmo construtor do Fastify (@fastify/ajv-compiler) com as mesmas opções (ajv acima),
+ * mudando só coerceTypes no corpo: formatos, useDefaults, allErrors etc. continuam os do Fastify.
+ */
+function construirValidadorSemConversaoNoCorpo(
+  esquemasExternos: Parameters<typeof construirValidadorDoFastify>[0],
+  opcoesDoAjv: Parameters<typeof construirValidadorDoFastify>[1],
+) {
+  const validarComConversao = construirValidadorDoFastify(esquemasExternos, opcoesDoAjv);
+  const opcoesSemConversao = { ...opcoesDoAjv, customOptions: { ...opcoesDoAjv?.customOptions, coerceTypes: false } };
+  const validarSemConversao = construirValidadorDoFastify(esquemasExternos, opcoesSemConversao as typeof opcoesDoAjv);
+
+  return (definicaoDaRota: Parameters<typeof validarComConversao>[0]) =>
+    definicaoDaRota.httpPart === 'body' ? validarSemConversao(definicaoDaRota) : validarComConversao(definicaoDaRota);
+}
+
 /** Monta a aplicação sem abrir porta: o index.ts sobe o servidor e os testes usam inject. */
 export function construirApp(dependencias: DependenciasDaApp): FastifyInstance {
   const app = Fastify({
@@ -26,6 +52,7 @@ export function construirApp(dependencias: DependenciasDaApp): FastifyInstance {
     // esquema. Desligado, additionalProperties: false recusa a requisição com 400:
     // quem manda oficinaId no corpo fica sabendo que o campo não é aceito.
     ajv: { customOptions: { removeAdditional: false } },
+    schemaController: { compilersFactory: { buildValidator: construirValidadorSemConversaoNoCorpo } },
   });
   // Antes das rotas: só o que for registrado depois entra no documento OpenAPI.
   registrarDocumentacao(app, dependencias.documentacao ?? { paginaHabilitada: false });

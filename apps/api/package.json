@@ -10,6 +10,7 @@
     "docs:api": "node src/scripts/gerar-documentacao-openapi.ts"
   },
   "dependencies": {
+    "@fastify/ajv-compiler": "^4.0.9",
     "@fastify/cookie": "^11.1.5",
     "@fastify/jwt": "^10.2.9",
     "@fastify/swagger": "^9.10.0",
