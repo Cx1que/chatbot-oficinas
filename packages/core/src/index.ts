@@ -112,6 +112,7 @@ export {
   SAUDACOES_QUE_REABREM_O_MENU,
   TEXTO_DA_OPCAO_EM_CONSTRUCAO,
   TEXTO_DO_BOTAO_DO_MENU,
+  TEXTO_DO_MENU_SEM_BOAS_VINDAS,
   TEXTO_NAO_ENTENDI,
   type ContextoDaEtapa,
   type ConversaParaOBot,
@@ -121,3 +122,22 @@ export {
   type RespostaDoBot,
 } from './bot/responder-mensagem-do-bot.ts';
 export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot } from './bot/dados-do-bot.ts';
+export {
+  descreverDuracaoDoServico,
+  descreverPrecoDoServico,
+  formatarPrecoEmReais,
+  type PrecoDoServico,
+} from './bot/formatacao.ts';
+export {
+  dividirServicosEmPaginas,
+  ETAPA_DETALHE_DO_SERVICO,
+  ETAPA_ESCOLHENDO_SERVICO,
+  montarDescricaoDaLinhaDoServico,
+  PREFIXO_DA_PAGINA_DE_SERVICOS,
+  PREFIXO_DE_AGENDAR_SERVICO,
+  PREFIXO_DO_SERVICO,
+  TEXTO_DA_LISTA_DE_SERVICOS,
+  TEXTO_SEM_SERVICOS,
+  TEXTO_SERVICO_INDISPONIVEL,
+  type ServicoParaOBot,
+} from './bot/fluxo-precos.ts';
