@@ -3247,6 +3247,627 @@
           }
         }
       }
+    },
+    "/oficina/horarios-funcionamento": {
+      "get": {
+        "summary": "Horário de funcionamento da semana",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Dono e mecânico. A semana vem sempre com os 7 dias (diaSemana de 0 = domingo a 6 = sábado). Cada dia tem uma lista de faixas de horário em que a oficina atende, em texto \"HH:MM\" (sem segundos), ordenadas pela abertura. O intervalo (ex.: almoço) é o espaço entre duas faixas: 08:00–12:00 e 13:00–18:00. Dia com faixas [] é dia fechado. Oficina que ainda não cadastrou horário recebe os 7 dias com faixas [].",
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Horário de funcionamento da oficina. A semana vem sempre com os 7 dias (diaSemana de 0 = domingo a 6 = sábado). Cada dia tem uma lista de faixas de horário em que a oficina atende, em texto \"HH:MM\" (sem segundos), ordenadas pela abertura. O intervalo (ex.: almoço) é o espaço entre duas faixas: 08:00–12:00 e 13:00–18:00. Dia com faixas [] é dia fechado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Horário de funcionamento da oficina. A semana vem sempre com os 7 dias (diaSemana de 0 = domingo a 6 = sábado). Cada dia tem uma lista de faixas de horário em que a oficina atende, em texto \"HH:MM\" (sem segundos), ordenadas pela abertura. O intervalo (ex.: almoço) é o espaço entre duas faixas: 08:00–12:00 e 13:00–18:00. Dia com faixas [] é dia fechado.",
+                  "properties": {
+                    "dias": {
+                      "type": "array",
+                      "description": "Os 7 dias, de 0 (domingo) a 6 (sábado), nessa ordem.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "diaSemana": {
+                            "type": "integer",
+                            "description": "0 = domingo, 1 = segunda-feira ... 6 = sábado."
+                          },
+                          "faixas": {
+                            "type": "array",
+                            "description": "Faixas do dia, ordenadas pela abertura; vazia = dia fechado.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "abertura": {
+                                  "type": "string",
+                                  "description": "Início da faixa, \"HH:MM\"."
+                                },
+                                "fechamento": {
+                                  "type": "string",
+                                  "description": "Fim da faixa, \"HH:MM\"."
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "dias": [
+                    {
+                      "diaSemana": 0,
+                      "faixas": []
+                    },
+                    {
+                      "diaSemana": 1,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 2,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 3,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 4,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 5,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 6,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Substitui o horário de funcionamento da semana inteira",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Só o dono. O corpo traz a semana inteira, e ela substitui a anterior de uma vez: faixa que não vier é apagada (não é uma alteração parcial). A semana vem sempre com os 7 dias (diaSemana de 0 = domingo a 6 = sábado). Cada dia tem uma lista de faixas de horário em que a oficina atende, em texto \"HH:MM\" (sem segundos), ordenadas pela abertura. O intervalo (ex.: almoço) é o espaço entre duas faixas: 08:00–12:00 e 13:00–18:00. Dia com faixas [] é dia fechado. Regras: os 7 dias, cada um uma vez; até 3 faixas por dia; horários \"HH:MM\" de 00:00 a 23:59; abertura antes do fechamento (faixa que passa da meia-noite não é aceita); no mesmo dia, as faixas não podem se sobrepor nem se encostar (08:00–12:00 e 12:00–18:00 é uma faixa só, 08:00–18:00). Qualquer regra violada responde 400 e nada muda. oficinaId ou qualquer outro campo no corpo responde 400. Responde a semana gravada.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "dias"
+                ],
+                "properties": {
+                  "dias": {
+                    "type": "array",
+                    "minItems": 7,
+                    "maxItems": 7,
+                    "description": "Os 7 dias da semana, cada diaSemana de 0 a 6 uma vez (em qualquer ordem).",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "diaSemana",
+                        "faixas"
+                      ],
+                      "properties": {
+                        "diaSemana": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 6,
+                          "description": "0 = domingo, 1 = segunda-feira ... 6 = sábado.",
+                          "example": 1
+                        },
+                        "faixas": {
+                          "type": "array",
+                          "maxItems": 3,
+                          "description": "Até 3 faixas no dia, em qualquer ordem (voltam ordenadas); [] = dia fechado.",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "abertura",
+                              "fechamento"
+                            ],
+                            "properties": {
+                              "abertura": {
+                                "type": "string",
+                                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                "description": "Horário \"HH:MM\", de 00:00 a 23:59, com zero à esquerda e sem segundos.",
+                                "example": "08:00"
+                              },
+                              "fechamento": {
+                                "type": "string",
+                                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                                "description": "Horário \"HH:MM\", de 00:00 a 23:59, com zero à esquerda e sem segundos.",
+                                "example": "12:00"
+                              }
+                            }
+                          },
+                          "example": [
+                            {
+                              "abertura": "08:00",
+                              "fechamento": "12:00"
+                            },
+                            {
+                              "abertura": "13:00",
+                              "fechamento": "18:00"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "dias": [
+                  {
+                    "diaSemana": 0,
+                    "faixas": []
+                  },
+                  {
+                    "diaSemana": 1,
+                    "faixas": [
+                      {
+                        "abertura": "08:00",
+                        "fechamento": "12:00"
+                      },
+                      {
+                        "abertura": "13:00",
+                        "fechamento": "18:00"
+                      }
+                    ]
+                  },
+                  {
+                    "diaSemana": 2,
+                    "faixas": [
+                      {
+                        "abertura": "08:00",
+                        "fechamento": "12:00"
+                      },
+                      {
+                        "abertura": "13:00",
+                        "fechamento": "18:00"
+                      }
+                    ]
+                  },
+                  {
+                    "diaSemana": 3,
+                    "faixas": [
+                      {
+                        "abertura": "08:00",
+                        "fechamento": "12:00"
+                      },
+                      {
+                        "abertura": "13:00",
+                        "fechamento": "18:00"
+                      }
+                    ]
+                  },
+                  {
+                    "diaSemana": 4,
+                    "faixas": [
+                      {
+                        "abertura": "08:00",
+                        "fechamento": "12:00"
+                      },
+                      {
+                        "abertura": "13:00",
+                        "fechamento": "18:00"
+                      }
+                    ]
+                  },
+                  {
+                    "diaSemana": 5,
+                    "faixas": [
+                      {
+                        "abertura": "08:00",
+                        "fechamento": "12:00"
+                      },
+                      {
+                        "abertura": "13:00",
+                        "fechamento": "18:00"
+                      }
+                    ]
+                  },
+                  {
+                    "diaSemana": 6,
+                    "faixas": [
+                      {
+                        "abertura": "08:00",
+                        "fechamento": "12:00"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Semana gravada, no mesmo formato do GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Semana gravada, no mesmo formato do GET.",
+                  "properties": {
+                    "dias": {
+                      "type": "array",
+                      "description": "Os 7 dias, de 0 (domingo) a 6 (sábado), nessa ordem.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "diaSemana": {
+                            "type": "integer",
+                            "description": "0 = domingo, 1 = segunda-feira ... 6 = sábado."
+                          },
+                          "faixas": {
+                            "type": "array",
+                            "description": "Faixas do dia, ordenadas pela abertura; vazia = dia fechado.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "abertura": {
+                                  "type": "string",
+                                  "description": "Início da faixa, \"HH:MM\"."
+                                },
+                                "fechamento": {
+                                  "type": "string",
+                                  "description": "Fim da faixa, \"HH:MM\"."
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "dias": [
+                    {
+                      "diaSemana": 0,
+                      "faixas": []
+                    },
+                    {
+                      "diaSemana": 1,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 2,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 3,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 4,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 5,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        },
+                        {
+                          "abertura": "13:00",
+                          "fechamento": "18:00"
+                        }
+                      ]
+                    },
+                    {
+                      "diaSemana": 6,
+                      "faixas": [
+                        {
+                          "abertura": "08:00",
+                          "fechamento": "12:00"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. Formato fora do esquema, dia repetido, faixas sobrepostas ou encostadas, ou abertura depois do fechamento. Ex.: { \"mensagem\": \"Segunda-feira: as faixas 08:00–12:00 e 11:00–14:00 se sobrepõem\" }. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. Formato fora do esquema, dia repetido, faixas sobrepostas ou encostadas, ou abertura depois do fechamento. Ex.: { \"mensagem\": \"Segunda-feira: as faixas 08:00–12:00 e 11:00–14:00 se sobrepõem\" }. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -3269,6 +3890,10 @@
     {
       "name": "Pneus",
       "description": "Estoque de pneus por medida (largura/perfil aro), com preço por unidade e quantidade."
+    },
+    {
+      "name": "Agenda",
+      "description": "Horário de funcionamento da oficina, com os intervalos de cada dia."
     },
     {
       "name": "Webhook do WhatsApp",
