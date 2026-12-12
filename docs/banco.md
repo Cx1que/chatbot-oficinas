@@ -10,7 +10,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 | MVP | `bloqueio_agenda` | Feriados e folgas: inicio, fim, motivo. |
 | MVP | `servico_padrao` | Catálogo por nicho mantido por você: nome, descrição, tipo_preco e duração estimada (só sugestões; nunca preço). Nome único por nicho, sem diferenciar maiúsculas. |
 | MVP | `servico` | Serviços da oficina: nome, descrição, tipo_preco (fixo, a_partir_de, sob_avaliacao), preco_centavos, duração, ativo, servico_padrao_id (nulo para serviço próprio). Nome único na oficina sem diferenciar maiúsculas; cada modelo do catálogo ativado no máximo uma vez por oficina. |
-| MVP | `pneu_estoque` | largura, perfil, aro (colunas separadas para busca exata), marca, preco_centavos, quantidade. |
+| MVP | `pneu_estoque` | largura, perfil, aro (colunas separadas para busca exata), marca, preco_centavos (por unidade), quantidade, atualizado_em. Mesma medida e marca uma vez por oficina (marca sem diferenciar maiúsculas; sem marca conta como uma marca). |
 | MVP | `cliente` | Só o necessário (LGPD): telefone_whatsapp, nome, anonimizado_em. Único por oficina + telefone. |
 | MVP | `veiculo` | cliente_id, modelo, ano, placa (opcional). |
 | MVP | `agendamento` | O card: cliente, veículo, serviço, inicio, fim, status, origem (bot/painel), descricao_problema. |
