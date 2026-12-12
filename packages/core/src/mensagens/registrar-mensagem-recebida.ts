@@ -11,7 +11,15 @@ export interface DadosMensagemRecebida {
 }
 
 export type ResultadoRegistroMensagem =
-  | { situacao: 'registrada'; oficinaId: string; clienteId: string; conversaId: string; mensagemId: string }
+  | {
+      situacao: 'registrada';
+      oficinaId: string;
+      clienteId: string;
+      conversaId: string;
+      mensagemId: string;
+      /** oficina.bot_ativo lido junto com a oficina: false = bot pausado, não responder. */
+      botAtivo: boolean;
+    }
   | {
       situacao: 'duplicada';
       /** A decisão de resposta ainda não foi marcada (resposta_decidida_em nulo). */
@@ -38,10 +46,11 @@ export async function registrarMensagemRecebida(
   mensagem: DadosMensagemRecebida,
 ): Promise<ResultadoRegistroMensagem> {
   return executarEmTransacao(pool, async (conexao) => {
-    const oficinaId = await buscarOficinaAtivaPeloPhoneNumberId(conexao, mensagem.phoneNumberId);
-    if (!oficinaId) {
+    const oficina = await buscarOficinaAtivaPeloPhoneNumberId(conexao, mensagem.phoneNumberId);
+    if (!oficina) {
       return { situacao: 'oficina_nao_encontrada' };
     }
+    const { oficinaId, botAtivo } = oficina;
 
     // Serializa o processamento das mensagens de um mesmo cliente: evita duas
     // conversas abertas criadas em paralelo e torna a checagem abaixo segura.
@@ -78,19 +87,20 @@ export async function registrarMensagemRecebida(
 
     await atualizarJanelaDaConversa(conexao, conversaId, mensagem.recebidaEm);
 
-    return { situacao: 'registrada', oficinaId, clienteId, conversaId, mensagemId: mensagemInserida.id };
+    return { situacao: 'registrada', oficinaId, clienteId, conversaId, mensagemId: mensagemInserida.id, botAtivo };
   });
 }
 
 async function buscarOficinaAtivaPeloPhoneNumberId(
   conexao: ConexaoDoBanco,
   phoneNumberId: string,
-): Promise<string | null> {
-  const resultado = await conexao.query<{ id: string }>(
-    'SELECT id FROM oficina WHERE whatsapp_phone_number_id = $1 AND ativa',
+): Promise<{ oficinaId: string; botAtivo: boolean } | null> {
+  const resultado = await conexao.query<{ id: string; bot_ativo: boolean }>(
+    'SELECT id, bot_ativo FROM oficina WHERE whatsapp_phone_number_id = $1 AND ativa',
     [phoneNumberId],
   );
-  return resultado.rows[0]?.id ?? null;
+  const oficina = resultado.rows[0];
+  return oficina ? { oficinaId: oficina.id, botAtivo: oficina.bot_ativo } : null;
 }
 
 /**
