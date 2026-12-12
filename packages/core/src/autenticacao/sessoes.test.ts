@@ -42,7 +42,7 @@ describe('sessões de login', { skip: !process.env.DATABASE_URL && 'DATABASE_URL
   before(async () => {
     pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
     const resultadoOficinas = await pool.query<{ id: string; ativa: boolean }>(
-      `INSERT INTO oficina (nome, nicho, ativa) VALUES ('Oficina Ativa Teste', 'mecanica', true), ('Oficina Inativa Teste', 'mecanica', false)
+      `INSERT INTO oficina (nome, nichos, ativa) VALUES ('Oficina Ativa Teste', '{mecanica}', true), ('Oficina Inativa Teste', '{mecanica}', false)
        RETURNING id, ativa`,
     );
     oficinaAtivaId = resultadoOficinas.rows.find((oficina) => oficina.ativa)!.id;

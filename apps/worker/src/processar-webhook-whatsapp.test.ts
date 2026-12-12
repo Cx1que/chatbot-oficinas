@@ -66,7 +66,7 @@ describe('processarWebhookWhatsapp', { skip: !process.env.DATABASE_URL && 'DATAB
   before(async () => {
     pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
     const resultado = await pool.query<{ id: string }>(
-      `INSERT INTO oficina (nome, nicho, whatsapp_phone_number_id) VALUES ('Oficina de Teste', 'mecanica', $1) RETURNING id`,
+      `INSERT INTO oficina (nome, nichos, whatsapp_phone_number_id) VALUES ('Oficina de Teste', '{mecanica}', $1) RETURNING id`,
       [phoneNumberId],
     );
     oficinaId = resultado.rows[0]!.id;

@@ -30,7 +30,7 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
   before(async () => {
     ambiente = await criarAmbienteDeTeste();
     oficinaAId = await ambiente.criarOficina({ nome: `Mecânica A ${ambiente.sufixoUnico}` });
-    oficinaBId = await ambiente.criarOficina({ nome: `Borracharia B ${ambiente.sufixoUnico}`, nicho: 'borracharia' });
+    oficinaBId = await ambiente.criarOficina({ nome: `Borracharia B ${ambiente.sufixoUnico}`, nichos: ['borracharia'] });
     donoA = await ambiente.criarUsuarioLogado('dono', oficinaAId);
     donoB = await ambiente.criarUsuarioLogado('dono', oficinaBId);
     mecanicoA = await ambiente.criarUsuarioLogado('mecanico', oficinaAId);
@@ -60,7 +60,7 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
         'endereco',
         'formasPagamento',
         'id',
-        'nicho',
+        'nichos',
         'nome',
       ]);
     });

@@ -26,7 +26,7 @@ describe('decisão de resposta (#80)', { skip: !process.env.DATABASE_URL && 'DAT
   before(async () => {
     pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
     const oficinas = await pool.query<{ id: string; whatsapp_phone_number_id: string | null }>(
-      `INSERT INTO oficina (nome, nicho, whatsapp_phone_number_id) VALUES ('Decisão A', 'mecanica', $1), ('Decisão B', 'mecanica', NULL)
+      `INSERT INTO oficina (nome, nichos, whatsapp_phone_number_id) VALUES ('Decisão A', '{mecanica}', $1), ('Decisão B', '{mecanica}', NULL)
        RETURNING id, whatsapp_phone_number_id`,
       [phoneNumberId],
     );

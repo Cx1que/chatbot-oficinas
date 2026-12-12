@@ -77,7 +77,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     conexaoRedis = new Redis(process.env.REDIS_URL!, { maxRetriesPerRequest: null });
     filaDeEnvio = new Queue<DadosJobEnvioWhatsapp>(`teste-envio-whatsapp-${randomUUID()}`, { connection: conexaoRedis });
     const resultado = await pool.query<{ id: string }>(
-      `INSERT INTO oficina (nome, nicho, whatsapp_phone_number_id) VALUES ('Oficina Envio Teste', 'borracharia', $1) RETURNING id`,
+      `INSERT INTO oficina (nome, nichos, whatsapp_phone_number_id) VALUES ('Oficina Envio Teste', '{borracharia}', $1) RETURNING id`,
       [phoneNumberId],
     );
     oficinaId = resultado.rows[0]!.id;

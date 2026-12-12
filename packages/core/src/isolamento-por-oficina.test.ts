@@ -17,7 +17,7 @@ describe('isolamento por oficina no core', { skip: !process.env.DATABASE_URL && 
   before(async () => {
     pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
     const resultadoOficinas = await pool.query<{ id: string; nome: string }>(
-      `INSERT INTO oficina (nome, nicho) VALUES ($1, 'mecanica'), ($2, 'borracharia') RETURNING id, nome`,
+      `INSERT INTO oficina (nome, nichos) VALUES ($1, '{mecanica}'), ($2, '{borracharia}') RETURNING id, nome`,
       [`Core A ${sufixoUnico}`, `Core B ${sufixoUnico}`],
     );
     oficinaAId = resultadoOficinas.rows.find((oficina) => oficina.nome.startsWith('Core A'))!.id;

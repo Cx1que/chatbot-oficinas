@@ -58,7 +58,7 @@ describe('confiabilidade do envio (#80)', { skip: variaveisFaltando && 'DATABASE
     conexaoRedis = new Redis(process.env.REDIS_URL!, { maxRetriesPerRequest: null });
     filaDeEnvio = new Queue<DadosJobEnvioWhatsapp>(`teste-confiabilidade-${randomUUID()}`, { connection: conexaoRedis });
     const resultado = await pool.query<{ id: string }>(
-      `INSERT INTO oficina (nome, nicho, whatsapp_phone_number_id) VALUES ('Oficina Confiabilidade Teste', 'mecanica', $1) RETURNING id`,
+      `INSERT INTO oficina (nome, nichos, whatsapp_phone_number_id) VALUES ('Oficina Confiabilidade Teste', '{mecanica}', $1) RETURNING id`,
       [phoneNumberId],
     );
     oficinaId = resultado.rows[0]!.id;

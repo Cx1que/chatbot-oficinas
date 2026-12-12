@@ -15,6 +15,8 @@ const ESQUEMA_CORPO_ALTERACAO_DA_OFICINA = {
   minProperties: 1,
   properties: {
     nome: { type: 'string', minLength: 1, maxLength: 200 },
+    // 1 ou mais nichos válidos, sem repetição (o core confere de novo).
+    nichos: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: ['mecanica', 'borracharia'] } },
     endereco: { type: ['string', 'null'], maxLength: 500 },
     formasPagamento: { type: ['string', 'null'], maxLength: 500 },
   },
