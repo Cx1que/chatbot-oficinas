@@ -33,7 +33,8 @@ CREATE TABLE oficina (
     endereco                        TEXT,
     formas_pagamento                TEXT,
     logo_url                        TEXT,
-    capacidade_atendimentos_simultaneos INTEGER NOT NULL DEFAULT 1,
+    capacidade_atendimentos_simultaneos INTEGER NOT NULL DEFAULT 1
+        CONSTRAINT oficina_capacidade_atendimentos_pelo_menos_um CHECK (capacidade_atendimentos_simultaneos >= 1), -- CHECK veio na #30; o máximo (20) fica no core
     bot_ativo                       BOOLEAN NOT NULL DEFAULT TRUE,
     -- Dados da conexão com a Cloud API
     whatsapp_numero_exibicao        TEXT,

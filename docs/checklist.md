@@ -44,7 +44,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 - [x] Criar serviço próprio (#27)
 - [x] Cadastro de pneus por medida (#28)
 - [x] Horário de funcionamento e intervalos (#29)
-- [ ] Capacidade de atendimentos simultâneos (#30)
+- [x] Capacidade de atendimentos simultâneos (#30)
 - [ ] Visão de agenda por dia e semana (#31)
 - [ ] Bloquear dias e horários (#32)
 - [ ] Cadastro automático de clientes a partir do WhatsApp (#33)

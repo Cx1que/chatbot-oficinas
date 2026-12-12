@@ -145,6 +145,14 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Desativar não apaga:** agendamentos antigos continuam apontando para o serviço.
 - **Perfis:** dono e mecânico consultam; só o dono cria e altera.
 
+## Capacidade de atendimentos simultâneos (issue #30)
+
+- **Uma capacidade única por oficina:** `oficina.capacidade_atendimentos_simultaneos` diz quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20. O dono altera pelo `PATCH /oficina`. O banco garante só o mínimo (CHECK ≥ 1); o máximo fica no core, para poder mudar sem migração.
+- **Como entra na agenda (#31/#13):** um horário fica livre enquanto o número de agendamentos que se cruzam com ele for menor que a capacidade.
+- **Diminuir não cancela:** reduzir a capacidade não mexe nos agendamentos já feitos; só impede novos nos horários que ficarem lotados.
+- **Capacidade por recurso** (elevador, balanceadora, alinhadora) fica para a V2, se as oficinas precisarem.
+- **Texto não vira número:** o Fastify converte tipos antes de validar (`coerceTypes`), e `"2"` viraria 2. O `PATCH /oficina` confere a capacidade no valor original do JSON (`preValidation`) com a mesma regra do core.
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.
