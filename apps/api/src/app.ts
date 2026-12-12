@@ -5,6 +5,7 @@ import { registrarDocumentacao, type OpcoesDaDocumentacao } from './documentacao
 import { rotasAutenticacao, type OpcoesRotasAutenticacao } from './rotas/autenticacao.ts';
 import { rotasClientes } from './rotas/clientes.ts';
 import { rotasOficina } from './rotas/oficina.ts';
+import { rotasPneus } from './rotas/pneus.ts';
 import { rotasServicos } from './rotas/servicos.ts';
 import { rotasWebhookWhatsapp, type OpcoesRotasWebhookWhatsapp } from './rotas/webhook-whatsapp.ts';
 
@@ -38,5 +39,6 @@ export function construirApp(dependencias: DependenciasDaApp): FastifyInstance {
   app.register(rotasOficina, opcoesRotasDeNegocio);
   app.register(rotasClientes, opcoesRotasDeNegocio);
   app.register(rotasServicos, opcoesRotasDeNegocio);
+  app.register(rotasPneus, opcoesRotasDeNegocio);
   return app;
 }
