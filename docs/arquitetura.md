@@ -188,8 +188,26 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Até 1024 caracteres:** o limite do WhatsApp para o corpo de uma mensagem com botões ou lista (a de boas-vindas vai junto com o menu). Emoji conta como um caractere.
 - **Sem variáveis no MVP:** o texto é enviado como está (nada de `{nome}` ou `{horario}`). Se as oficinas pedirem, entra depois.
 - **Pausa da oficina inteira x pausa de uma conversa:** `oficina.bot_ativo` (alterado só pelo `PATCH /oficina/bot`) pausa o bot para todos os clientes; é o "desligar o bot" das configurações. A pausa de uma conversa, quando um humano assume o atendimento, é outra coisa (`conversa.atendida_por_humano`, #16). O `PATCH /oficina` recusa `botAtivo`, para que salvar os dados da oficina nunca pause o bot sem querer.
-- **Com o bot pausado, nada se perde:** a mensagem do cliente continua gravada e aparece no painel; o worker só não responde e marca a resposta como decidida. A checagem fica antes de qualquer resposta (eco ou fluxos do bot). O `bot_ativo` é lido na mesma consulta que encontra a oficina ao gravar a mensagem.
+- **Com o bot pausado, nada se perde:** a mensagem do cliente continua gravada e aparece no painel; o worker só não responde e marca a resposta como decidida. A checagem fica antes de qualquer resposta do bot (menu e fluxos). O `bot_ativo` é lido na mesma consulta que encontra a oficina ao gravar a mensagem.
 - **Resposta já na fila ainda é enviada:** pausar não cancela os jobs de envio que já estavam na fila. Mensagens recebidas durante a pausa não são respondidas depois que o bot é reativado.
+
+## Bot: menu inicial (issue #10)
+
+A estrutura que os fluxos do bot (#11, #12, #13, #15, #16, #17, #18) vão usar.
+
+- **Função pura no core** (`packages/core/src/bot/responder-mensagem-do-bot.ts`): `responderMensagemDoBot({ mensagem, conversa, oficina })` recebe a mensagem (tipo, `conteudoTexto`, `idDaOpcaoEscolhida`), o estado da conversa (`etapaAtual`, `contextoEtapa`) e os dados da oficina (nome, `mensagemBoasVindas`, `temPneusCadastrados`), e devolve `{ conteudo, novaEtapa, novoContexto }`, com `conteudo` no formato `ConteudoDaMensagem` do `packages/whatsapp`. Sem banco e sem fila: cada regra se testa com objetos simples.
+- **Carga e gravação separadas** (`packages/core/src/bot/dados-do-bot.ts`): `carregarDadosParaOBot(pool, oficinaId, conversaId)` lê a oficina, a conversa e se há pneu cadastrado; `gravarEtapaDaConversa(pool, oficinaId, conversaId, etapa, contexto)` grava o novo estado. Ambas com `oficina_id` no WHERE.
+- **Estado da conversa:** `conversa.etapa_atual` (null na primeira mensagem; `'menu'` depois do menu) e `conversa.contexto_etapa` (JSONB com os dados parciais do fluxo; `{}` no menu). Cada fluxo define as suas etapas.
+- **Menu em lista, não em botões:** o WhatsApp aceita no máximo 3 botões, e o menu tem até 5 opções. Uma lista com o corpo (boas-vindas ou aviso), o botão "Ver opções" e as linhas `menu:precos`, `menu:agendar`, `menu:pneus` (só se a oficina tiver pelo menos um pneu cadastrado, mesmo com quantidade 0), `menu:informacoes` e `menu:atendente`, cada uma com descrição curta. Um teste confere o menu contra `LIMITES_DO_WHATSAPP` e o mesmo validador do envio.
+- **Boas-vindas:** `oficina.mensagem_boas_vindas` (#34) ou o padrão `mensagemDeBoasVindasPadrao(nome)`, exportado no core para o painel poder mostrá-lo: "Olá! 👋 Bem-vindo(a) à {nome}. Como posso ajudar?".
+- **Regras, nesta ordem:**
+  1. Clique numa opção do menu (`idDaOpcaoEscolhida` começando com `menu:`) vale **em qualquer etapa**, inclusive numa lista antiga que ficou no histórico: vai direto para a opção.
+  2. Conversa sem etapa (primeira mensagem) ou uma saudação (`menu`, `oi`, `olá`, `início`, `bom dia`, `boa tarde`, `boa noite`, sem diferenciar maiúsculas e acentos, ignorando espaços e pontuação nas pontas): boas-vindas + menu.
+  3. Qualquer outra coisa (texto livre, figurinha, áudio, imagem, id desconhecido): "Não entendi 😅 Escolha uma das opções:" + menu, numa mensagem só.
+- **Placeholders até cada fluxo:** por enquanto cada opção responde "Essa opção ainda está em construção. Escolha outra:" com o menu, e a etapa fica `'menu'`. O `switch` de `responderOpcaoDoMenu` marca o ponto que cada issue substitui (#11 preços, #12 pneus, #13 agendamento, #15 informações, #16 atendente).
+- **Fora daqui:** ignorar "ok"/figurinhas e limitar as respostas do bot é da #18; fora do horário é da #17.
+- **No worker** (`apps/worker/src/responder-mensagem.ts`): carrega os dados, chama a função pura, enfileira o envio com o `jobId` determinístico e **só depois** grava a nova etapa. Se o processo cair entre enfileirar e gravar a etapa, a resposta ainda não foi marcada como decidida: a repetição do job do webhook decide de novo a partir da etapa antiga (mesmo resultado), o `jobId` descarta o segundo envio e a etapa é gravada. A checagem do bot pausado continua antes de tudo, em `processar-webhook-whatsapp.ts`.
+- **Eco removido:** a resposta provisória de desenvolvimento (`WORKER_RESPOSTA_ECO`) saiu; o bot responde sempre, exceto com o bot pausado.
 
 ## Canal de mensagens trocável e simulador
 
@@ -204,11 +222,10 @@ O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o ac
 - **Idempotência:** o worker só enfileira resposta quando `registrarMensagemRecebida` devolve `registrada`, ou `duplicada` com a decisão ainda pendente (duplicada já decidida ou oficina desconhecida não responde). O `jobId` é determinístico, `resposta-<id da mensagem recebida>` (hífen: o BullMQ recusa `:` em ids próprios), e o job concluído fica guardado por 24h: nesse período a mesma mensagem não gera um segundo job.
 - **Processador do envio**, nesta ordem: (1) confere a janela de 24h da conversa (`janelaDeAtendimentoEstaAberta`); fechada, não envia (fora da janela só template aprovado, que ainda não existe), registra um aviso e conclui o job sem erro; (2) envia pelo `CanalDeMensagens`; (3) grava em `mensagem` com `registrarMensagemEnviada(pool, oficinaId, ...)`: direção `saida`, autor `bot`, o `whatsapp_message_id` devolvido, tipo, texto (o corpo, para botões e lista), `categoria_cobranca = 'servico'` e `status_entrega = 'enviada'` (o status "sent" da Meta pode chegar antes da gravação terminar).
 - **Confiabilidade do envio (issue #80):** três cuidados para que o cliente receba **exatamente uma** resposta mesmo com falhas no meio do caminho.
-  1. **Decisão marcada no banco** (`mensagem.resposta_decidida_em`). Gravar a mensagem recebida e enfileirar a resposta são passos separados (Postgres e Redis): se o Redis falhasse entre os dois, a repetição do job do webhook veria a mensagem como "duplicada" e nunca responderia. Agora o worker decide a resposta quando a mensagem é `registrada` **ou** `duplicada` com `respostaPendente`, e só marca a decisão (`marcarRespostaDecidida(pool, oficinaId, mensagemId)`) depois de enfileirar, ou de decidir não responder, por exemplo com o eco desligado. Se o enfileiramento lança erro, nada é marcado e o erro sobe: o BullMQ repete e a decisão é tomada de novo. Se a decisão rodar duas vezes, o `jobId` determinístico impede a segunda resposta. A migração marcou como decididas as mensagens recebidas antes dela, para uma reentrega antiga não gerar resposta atrasada.
+  1. **Decisão marcada no banco** (`mensagem.resposta_decidida_em`). Gravar a mensagem recebida e enfileirar a resposta são passos separados (Postgres e Redis): se o Redis falhasse entre os dois, a repetição do job do webhook veria a mensagem como "duplicada" e nunca responderia. Agora o worker decide a resposta quando a mensagem é `registrada` **ou** `duplicada` com `respostaPendente`, e só marca a decisão (`marcarRespostaDecidida(pool, oficinaId, mensagemId)`) depois de enfileirar, ou de decidir não responder, por exemplo com o bot pausado. Se o enfileiramento lança erro, nada é marcado e o erro sobe: o BullMQ repete e a decisão é tomada de novo. Se a decisão rodar duas vezes, o `jobId` determinístico impede a segunda resposta. A migração marcou como decididas as mensagens recebidas antes dela, para uma reentrega antiga não gerar resposta atrasada.
   2. **Id do envio guardado no job** (`whatsappMessageIdEnviado`). Se o envio desse certo e a gravação da saída falhasse, a repetição enviaria de novo. Agora, logo depois do envio, o worker grava o `whatsapp_message_id` nos dados do próprio job (`job.updateData`); numa repetição, com o id já guardado, não confere a janela nem envia: só conclui a gravação, que é idempotente (`ON CONFLICT` no `whatsapp_message_id`).
   3. **Erros definitivos** (`apps/worker/src/erros-de-envio.ts`). Limite do WhatsApp estourado (`ErroDeLimiteDoWhatsapp`) e HTTP 400 não se resolvem com o tempo: viram `UnrecoverableError` do BullMQ, o job acaba na primeira tentativa e o motivo vai para o log. Rede, tempo limite, 401, 403, 429 e 5xx continuam com as tentativas e a espera exponencial, porque podem se resolver (configuração corrigida, limite de taxa, instabilidade). A classificação fica no worker: o pacote `whatsapp` não depende do BullMQ.
   - **O que ainda pode duplicar:** se o envio der certo e o próprio Redis falhar ao guardar o id no job, a repetição envia de novo. É uma janela bem menor que a anterior (só o Redis, logo depois do envio) e só fecharia de vez com um id de idempotência aceito pela Meta, que a Cloud API não oferece.
-- **Resposta provisória (eco)**, só para desenvolvimento, com `WORKER_RESPOSTA_ECO=1` (`apps/worker/src/resposta-eco.ts`): "botoes" responde com 3 botões, "lista" com uma lista, clique responde "Você escolheu: <título> (id: <id>)" e o resto, "Recebi: <texto>". Desligada (padrão), o worker só grava. **Sai com o menu do bot na #10.**
 
 ### Simulador do WhatsApp (`apps/simulador`, só desenvolvimento)
 
@@ -221,10 +238,10 @@ Faz os dois papéis da Meta, tudo em memória, escutando só em `127.0.0.1`:
 
 **Como usar:**
 
-1. No `.env`: `WHATSAPP_API_URL=http://127.0.0.1:3100/v23.0`, `WHATSAPP_TOKEN_ACESSO` com qualquer texto e `WORKER_RESPOSTA_ECO=1` (veja o `.env.example`).
+1. No `.env`: `WHATSAPP_API_URL=http://127.0.0.1:3100/v23.0` e `WHATSAPP_TOKEN_ACESSO` com qualquer texto (veja o `.env.example`).
 2. Dê um `phone_number_id` a uma oficina ativa: `UPDATE oficina SET whatsapp_phone_number_id = 'simulador-oficina-1' WHERE id = '<id da oficina>';`
 3. Em três terminais: `pnpm api:dev`, `pnpm worker:dev` e `pnpm simulador:dev`.
-4. Abra `http://127.0.0.1:3100`, confira o `phone_number_id` e o telefone, e converse. Digite `botoes` ou `lista` para ver as mensagens interativas.
+4. Abra `http://127.0.0.1:3100`, confira o `phone_number_id` e o telefone, e converse. Digite `oi` para abrir o menu do bot.
 
 ## WhatsApp Cloud API: pontos importantes
 
