@@ -161,6 +161,15 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Diminuir não cancela:** reduzir a capacidade não mexe nos agendamentos já feitos; só impede novos nos horários que ficarem lotados.
 - **Capacidade por recurso** (elevador, balanceadora, alinhadora) fica para a V2, se as oficinas precisarem.
 
+## Fuso horário da oficina (issue #89)
+
+- **Horário de funcionamento no fuso da oficina:** `horario_funcionamento` guarda `TIME` ("08:00"), sem fuso, e esse horário é interpretado no fuso da oficina (`oficina.fuso_horario`, IANA, padrão `America/Sao_Paulo`).
+- **Instantes em `TIMESTAMPTZ`:** agendamentos e bloqueios são instantes reais, gravados com fuso.
+- **Conversão só por `packages/core/src/agenda/fuso-horario.ts`:** `instanteNoFusoDaOficina(data, horario, fuso)` transforma "2026-12-14" + "08:00" no instante real, e `dataEHorarioNoFusoDaOficina(instante, fuso)` faz o inverso (data, horário e dia da semana). Nenhum outro código monta datas com deslocamento fixo (ex.: "-03:00") nem depende do fuso do servidor. As funções usam o `Intl` do Node, sem dependência nova.
+- **Só fusos do Brasil:** a lista `FUSOS_HORARIOS_DO_BRASIL` (16 fusos IANA) fica no core. O dono escolhe pelo `PATCH /oficina`.
+- **Horário de verão:** o Brasil não tem hoje, mas a base IANA guarda as regras e elas podem voltar. Hora que não existe (o relógio pula) avança o tamanho do pulo; hora que se repete (o relógio volta) é a primeira vez. É o critério "compatible" do Temporal.
+- **Mudar o fuso não altera instantes já gravados:** um agendamento das 11:00 UTC continua nesse instante; o que muda é como o horário de funcionamento é lido dali em diante.
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.

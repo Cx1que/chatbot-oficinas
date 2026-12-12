@@ -59,6 +59,7 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
         'capacidadeAtendimentosSimultaneos',
         'endereco',
         'formasPagamento',
+        'fusoHorario',
         'id',
         'nichos',
         'nome',
@@ -192,6 +193,61 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
       assert.equal(resposta.json().id, oficinaBId);
       assert.equal(await lerCapacidadeDoBanco(oficinaAId), 4);
       assert.equal(await lerCapacidadeDoBanco(oficinaBId), 7);
+    });
+  });
+
+  describe('fuso horário da oficina (#89)', () => {
+    async function lerFusoDoBanco(oficinaId: string): Promise<string> {
+      const resultado = await ambiente.pool.query('SELECT fuso_horario FROM oficina WHERE id = $1', [oficinaId]);
+      return resultado.rows[0].fuso_horario;
+    }
+
+    it('GET /oficina devolve o fuso; oficina nova vem com America/Sao_Paulo', async () => {
+      const oficinaNovaId = await ambiente.criarOficina();
+      const donoDaOficinaNova = await ambiente.criarUsuarioLogado('dono', oficinaNovaId);
+
+      const resposta = await requisitar('GET', '/oficina', donoDaOficinaNova);
+
+      assert.equal(resposta.statusCode, 200);
+      assert.equal(resposta.json().fusoHorario, 'America/Sao_Paulo');
+    });
+
+    it('PATCH com America/Manaus responde 200 e o GET devolve o novo valor', async () => {
+      const resposta = await requisitar('PATCH', '/oficina', donoA, { fusoHorario: 'America/Manaus' });
+
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().fusoHorario, 'America/Manaus');
+      assert.equal((await requisitar('GET', '/oficina', donoA)).json().fusoHorario, 'America/Manaus');
+      assert.equal((await requisitar('GET', '/oficina', mecanicoA)).json().fusoHorario, 'America/Manaus');
+    });
+
+    it('recusa com 400 fuso fora da lista, null ou número, e nada muda', async () => {
+      await requisitar('PATCH', '/oficina', donoA, { fusoHorario: 'America/Belem' });
+
+      for (const fusoInvalido of ['America/New_York', 'UTC', 'america/sao_paulo', '', null, 3]) {
+        const resposta = await requisitar('PATCH', '/oficina', donoA, { fusoHorario: fusoInvalido });
+        assert.equal(resposta.statusCode, 400, `deveria recusar ${JSON.stringify(fusoInvalido)}: ${resposta.body}`);
+      }
+      assert.equal(await lerFusoDoBanco(oficinaAId), 'America/Belem');
+    });
+
+    it('mecânico e super_admin recebem 403, e sem login 401', async () => {
+      const corpo = { fusoHorario: 'America/Cuiaba' };
+      assert.equal((await requisitar('PATCH', '/oficina', mecanicoA, corpo)).statusCode, 403);
+      assert.equal((await requisitar('PATCH', '/oficina', superAdmin, corpo)).statusCode, 403);
+      assert.equal((await requisitar('PATCH', '/oficina', undefined, corpo)).statusCode, 401);
+      assert.notEqual(await lerFusoDoBanco(oficinaAId), 'America/Cuiaba');
+    });
+
+    it('o PATCH da oficina B não muda o fuso da A', async () => {
+      await requisitar('PATCH', '/oficina', donoA, { fusoHorario: 'America/Recife' });
+
+      const resposta = await requisitar('PATCH', '/oficina', donoB, { fusoHorario: 'America/Rio_Branco' });
+
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().id, oficinaBId);
+      assert.equal(await lerFusoDoBanco(oficinaAId), 'America/Recife');
+      assert.equal(await lerFusoDoBanco(oficinaBId), 'America/Rio_Branco');
     });
   });
 

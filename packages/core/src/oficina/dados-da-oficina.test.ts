@@ -2,7 +2,14 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
 import { ErroDeValidacao } from '../erros.ts';
-import { atualizarDadosDaOficina, buscarDadosDaOficina, validarCapacidadeDeAtendimentos, type AlteracoesDaOficina } from './dados-da-oficina.ts';
+import {
+  atualizarDadosDaOficina,
+  buscarDadosDaOficina,
+  FUSOS_HORARIOS_DO_BRASIL,
+  validarCapacidadeDeAtendimentos,
+  validarFusoHorario,
+  type AlteracoesDaOficina,
+} from './dados-da-oficina.ts';
 
 const MENSAGEM_DA_CAPACIDADE = /^A capacidade precisa ser um inteiro de 1 a 20 \(quantos carros a oficina atende ao mesmo tempo\)$/;
 
@@ -76,5 +83,77 @@ describe('alteração da capacidade no banco (#30)', { skip: !process.env.DATABA
         return true;
       },
     );
+  });
+});
+
+describe('fuso horário da oficina (#89)', () => {
+  it('aceita os 16 fusos do Brasil', () => {
+    assert.equal(FUSOS_HORARIOS_DO_BRASIL.length, 16);
+    for (const fusoHorario of FUSOS_HORARIOS_DO_BRASIL) {
+      assert.equal(validarFusoHorario(fusoHorario), fusoHorario);
+    }
+  });
+
+  it('todos os 16 são fusos que o Intl do Node conhece', () => {
+    for (const fusoHorario of FUSOS_HORARIOS_DO_BRASIL) {
+      assert.doesNotThrow(() => new Intl.DateTimeFormat('pt-BR', { timeZone: fusoHorario }), fusoHorario);
+      assert.ok(Intl.supportedValuesOf('timeZone').includes(fusoHorario), `${fusoHorario} não está na lista do Intl`);
+    }
+  });
+
+  it('recusa fuso de fora do Brasil, UTC, vazio, null e escrita diferente', () => {
+    for (const fusoInvalido of ['America/New_York', 'UTC', '', null, 'america/sao_paulo', 123]) {
+      assert.throws(
+        () => validarFusoHorario(fusoInvalido),
+        (erro: unknown) => {
+          assert.ok(erro instanceof ErroDeValidacao, `esperava ErroDeValidacao para ${JSON.stringify(fusoInvalido)}`);
+          assert.equal(erro.message, 'Fuso horário inválido: use um fuso do Brasil, ex.: America/Sao_Paulo ou America/Manaus');
+          return true;
+        },
+      );
+    }
+  });
+});
+
+// Teste de integração: precisa do Postgres com as migrações aplicadas.
+describe('alteração do fuso horário no banco (#89)', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não definida' }, () => {
+  let pool: PoolDeConexoes;
+  let oficinaId: string;
+
+  before(async () => {
+    pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
+    const oficina = await pool.query<{ id: string }>(`INSERT INTO oficina (nome, nichos) VALUES ('Fuso (core)', '{mecanica}') RETURNING id`);
+    oficinaId = oficina.rows[0]!.id;
+  });
+
+  after(async () => {
+    await pool.query('DELETE FROM oficina WHERE id = $1', [oficinaId]);
+    await pool.end();
+  });
+
+  it('oficina nova vem com America/Sao_Paulo', async () => {
+    assert.equal((await buscarDadosDaOficina(pool, oficinaId))?.fusoHorario, 'America/Sao_Paulo');
+  });
+
+  it('grava o fuso novo; campo ausente não muda', async () => {
+    assert.equal((await atualizarDadosDaOficina(pool, oficinaId, { fusoHorario: 'America/Manaus' }))?.fusoHorario, 'America/Manaus');
+
+    const depoisDeMudarOutroCampo = await atualizarDadosDaOficina(pool, oficinaId, { endereco: 'Rua B, 2' });
+
+    assert.equal(depoisDeMudarOutroCampo?.fusoHorario, 'America/Manaus');
+  });
+
+  it('fuso inválido lança ErroDeValidacao e não grava nada, nem os outros campos', async () => {
+    await atualizarDadosDaOficina(pool, oficinaId, { fusoHorario: 'America/Recife', nome: 'Fuso (core)' });
+
+    for (const fusoInvalido of ['America/New_York', null]) {
+      const alteracoes = { nome: 'Não deveria gravar', capacidadeAtendimentosSimultaneos: 9, fusoHorario: fusoInvalido } as AlteracoesDaOficina;
+      await assert.rejects(atualizarDadosDaOficina(pool, oficinaId, alteracoes), ErroDeValidacao);
+    }
+
+    const oficina = await buscarDadosDaOficina(pool, oficinaId);
+    assert.equal(oficina?.fusoHorario, 'America/Recife');
+    assert.equal(oficina?.nome, 'Fuso (core)');
+    assert.equal(oficina?.capacidadeAtendimentosSimultaneos, 1);
   });
 });

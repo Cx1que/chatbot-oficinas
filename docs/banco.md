@@ -4,7 +4,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 
 | Fase | Tabela | Para que serve / principais colunas |
 |---|---|---|
-| MVP | `oficina` | O tenant. nome, nichos (lista, pelo menos um), endereço, formas de pagamento, capacidade_atendimentos_simultaneos (quantos carros atende ao mesmo tempo; pelo menos 1 no banco, até 20 no core), bot_ativo, IDs do WhatsApp (phone_number_id, WABA), logo_url. |
+| MVP | `oficina` | O tenant. nome, nichos (lista, pelo menos um), endereço, formas de pagamento, capacidade_atendimentos_simultaneos (quantos carros atende ao mesmo tempo; pelo menos 1 no banco, até 20 no core), fuso_horario (IANA, ex.: America/Sao_Paulo; o horário de funcionamento é lido nesse fuso), bot_ativo, IDs do WhatsApp (phone_number_id, WABA), logo_url. |
 | MVP | `usuario` | Acesso ao painel. nome, email, senha_hash, perfil (super_admin, dono; mecanico na V2), oficina_id (nulo para super admin). |
 | MVP | `horario_funcionamento` | Cada linha é uma faixa de horário de um dia: dia_semana (0 = domingo a 6), hora_abertura, hora_fechamento. Um dia pode ter várias faixas (o intervalo de almoço é o espaço entre elas); dia sem linha é dia fechado. O painel grava a semana inteira de uma vez (apaga e regrava numa transação). |
 | MVP | `bloqueio_agenda` | Feriados e folgas: inicio, fim, motivo. |

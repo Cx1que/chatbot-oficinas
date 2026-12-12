@@ -11,6 +11,31 @@ export type NichoOficina = (typeof NICHOS_DE_OFICINA)[number];
 export const CAPACIDADE_MINIMA_DE_ATENDIMENTOS = 1;
 export const CAPACIDADE_MAXIMA_DE_ATENDIMENTOS = 20;
 
+/**
+ * Fusos IANA do Brasil (issue #89). O horário de funcionamento (TIME) é lido no fuso da
+ * oficina; as conversões entre data + "HH:MM" e instante ficam em agenda/fuso-horario.ts.
+ */
+export const FUSOS_HORARIOS_DO_BRASIL = [
+  'America/Noronha',
+  'America/Belem',
+  'America/Fortaleza',
+  'America/Recife',
+  'America/Araguaina',
+  'America/Maceio',
+  'America/Bahia',
+  'America/Sao_Paulo',
+  'America/Campo_Grande',
+  'America/Cuiaba',
+  'America/Santarem',
+  'America/Porto_Velho',
+  'America/Boa_Vista',
+  'America/Manaus',
+  'America/Eirunepe',
+  'America/Rio_Branco',
+] as const;
+export type FusoHorarioDoBrasil = (typeof FUSOS_HORARIOS_DO_BRASIL)[number];
+export const FUSO_HORARIO_PADRAO: FusoHorarioDoBrasil = 'America/Sao_Paulo';
+
 export interface DadosDaOficina {
   id: string;
   nome: string;
@@ -19,6 +44,8 @@ export interface DadosDaOficina {
   endereco: string | null;
   formasPagamento: string | null;
   capacidadeAtendimentosSimultaneos: number;
+  /** Fuso IANA, ex.: "America/Sao_Paulo". */
+  fusoHorario: string;
   botAtivo: boolean;
 }
 
@@ -30,6 +57,8 @@ export interface AlteracoesDaOficina {
   formasPagamento?: string | null;
   /** Inteiro de 1 a 20; null não é aceito (a capacidade não pode ser apagada). */
   capacidadeAtendimentosSimultaneos?: number;
+  /** Um dos FUSOS_HORARIOS_DO_BRASIL; null não é aceito. */
+  fusoHorario?: string;
 }
 
 interface LinhaOficina {
@@ -39,11 +68,13 @@ interface LinhaOficina {
   endereco: string | null;
   formas_pagamento: string | null;
   capacidade_atendimentos_simultaneos: number;
+  fuso_horario: string;
   bot_ativo: boolean;
 }
 
 // nichos::text[]: o driver pg não converte arrays de enum (viriam como o texto "{mecanica}").
-const COLUNAS_PUBLICAS = 'id, nome, nichos::text[] AS nichos, endereco, formas_pagamento, capacidade_atendimentos_simultaneos, bot_ativo';
+const COLUNAS_PUBLICAS =
+  'id, nome, nichos::text[] AS nichos, endereco, formas_pagamento, capacidade_atendimentos_simultaneos, fuso_horario, bot_ativo';
 
 export async function buscarDadosDaOficina(pool: PoolDeConexoes, oficinaId: string): Promise<DadosDaOficina | null> {
   const resultado = await pool.query<LinhaOficina>(`SELECT ${COLUNAS_PUBLICAS} FROM oficina WHERE id = $1`, [oficinaId]);
@@ -80,11 +111,19 @@ export function validarCapacidadeDeAtendimentos(capacidade: unknown): number {
   return capacidade;
 }
 
+/** Um dos fusos IANA do Brasil, escrito exatamente como na lista. Lança ErroDeValidacao. */
+export function validarFusoHorario(fusoHorario: unknown): FusoHorarioDoBrasil {
+  if (typeof fusoHorario !== 'string' || !(FUSOS_HORARIOS_DO_BRASIL as readonly string[]).includes(fusoHorario)) {
+    throw new ErroDeValidacao('Fuso horário inválido: use um fuso do Brasil, ex.: America/Sao_Paulo ou America/Manaus');
+  }
+  return fusoHorario as FusoHorarioDoBrasil;
+}
+
 /**
- * Altera nome, nichos, endereço, formas de pagamento e capacidade de atendimentos
- * simultâneos da oficina. Devolve os dados atualizados, ou null se a oficina não existe.
- * Lança ErroDeValidacao se o nome ficar vazio, os nichos forem inválidos ou a capacidade
- * estiver fora de 1 a 20.
+ * Altera nome, nichos, endereço, formas de pagamento, capacidade de atendimentos
+ * simultâneos e fuso horário da oficina. Devolve os dados atualizados, ou null se a
+ * oficina não existe. Lança ErroDeValidacao se o nome ficar vazio, os nichos forem
+ * inválidos, a capacidade estiver fora de 1 a 20 ou o fuso não for do Brasil.
  */
 export async function atualizarDadosDaOficina(
   pool: PoolDeConexoes,
@@ -100,6 +139,7 @@ export async function atualizarDadosDaOficina(
     alteracoes.capacidadeAtendimentosSimultaneos !== undefined
       ? validarCapacidadeDeAtendimentos(alteracoes.capacidadeAtendimentosSimultaneos)
       : null;
+  const fusoHorario = alteracoes.fusoHorario !== undefined ? validarFusoHorario(alteracoes.fusoHorario) : null;
 
   // Cada coluna só muda se o campo veio: $n::boolean diz se veio, o valor vem em seguida.
   const resultado = await pool.query<LinhaOficina>(
@@ -109,7 +149,8 @@ export async function atualizarDadosDaOficina(
          formas_pagamento = CASE WHEN $6::boolean THEN $7 ELSE formas_pagamento END,
          nichos           = CASE WHEN $8::boolean THEN $9::nicho_oficina[] ELSE nichos END,
          capacidade_atendimentos_simultaneos =
-                            CASE WHEN $10::boolean THEN $11::integer ELSE capacidade_atendimentos_simultaneos END
+                            CASE WHEN $10::boolean THEN $11::integer ELSE capacidade_atendimentos_simultaneos END,
+         fuso_horario     = CASE WHEN $12::boolean THEN $13 ELSE fuso_horario END
      WHERE id = $1
      RETURNING ${COLUNAS_PUBLICAS}`,
     [
@@ -124,6 +165,8 @@ export async function atualizarDadosDaOficina(
       nichos,
       capacidade !== null,
       capacidade,
+      fusoHorario !== null,
+      fusoHorario,
     ],
   );
   return resultado.rows[0] ? paraDadosDaOficina(resultado.rows[0]) : null;
@@ -141,6 +184,7 @@ function paraDadosDaOficina(linha: LinhaOficina): DadosDaOficina {
     endereco: linha.endereco,
     formasPagamento: linha.formas_pagamento,
     capacidadeAtendimentosSimultaneos: linha.capacidade_atendimentos_simultaneos,
+    fusoHorario: linha.fuso_horario,
     botAtivo: linha.bot_ativo,
   };
 }

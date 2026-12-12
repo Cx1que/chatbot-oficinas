@@ -17,9 +17,13 @@ export {
   buscarDadosDaOficina,
   CAPACIDADE_MAXIMA_DE_ATENDIMENTOS,
   CAPACIDADE_MINIMA_DE_ATENDIMENTOS,
+  FUSO_HORARIO_PADRAO,
+  FUSOS_HORARIOS_DO_BRASIL,
   NICHOS_DE_OFICINA,
   validarCapacidadeDeAtendimentos,
+  validarFusoHorario,
   validarNichos,
+  type FusoHorarioDoBrasil,
   type AlteracoesDaOficina,
   type DadosDaOficina,
   type NichoOficina,
@@ -73,6 +77,7 @@ export {
   type FaixaDeHorario,
   type SemanaDeFuncionamento,
 } from './agenda/horarios-funcionamento.ts';
+export { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina, type DataEHorarioDaOficina } from './agenda/fuso-horario.ts';
 export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,

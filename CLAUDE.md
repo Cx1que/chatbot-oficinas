@@ -34,6 +34,7 @@ Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco
 - **Canal de mensagens trocável:** o bot envia pela interface `CanalDeMensagens` (`packages/whatsapp`), com **um só adaptador HTTP no formato da Cloud API**; a URL (`WHATSAPP_API_URL`) aponta para o **simulador local** (`pnpm simulador:dev`) no desenvolvimento e para a Meta em produção. Envio pela fila `envio-whatsapp`, sem enviar fora da janela de 24h. Detalhes em `docs/arquitetura.md`.
 - **Economia de mensagens:** debounce das mensagens picadas, uma resposta completa por vez, botões e listas, ignorar "ok"/figurinhas, limite de respostas do bot por conversa, bot pausado quando um humano assume.
 - **Dinheiro em centavos** (`INTEGER`). Datas em `TIMESTAMPTZ`.
+- **Fuso horário da oficina:** `oficina.fuso_horario` (IANA, só fusos do Brasil). O horário de funcionamento (`TIME`) é lido nesse fuso; a conversão entre data + "HH:MM" e instante passa só por `agenda/fuso-horario.ts` (`instanteNoFusoDaOficina` e `dataEHorarioNoFusoDaOficina`).
 - **LLM só na V2**, como fallback para texto livre e áudio, via tool calling. Preço, prazo e diagnóstico **nunca** vêm do LLM.
 - **LGPD:** coletar só o necessário (telefone e nome já vêm do WhatsApp; serviço, modelo/ano do veículo, data e horário; placa e fotos opcionais). A oficina é controladora, o OficinaBot é operador.
 
