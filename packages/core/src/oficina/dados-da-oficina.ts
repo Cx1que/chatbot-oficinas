@@ -7,6 +7,10 @@ import { ErroDeValidacao } from '../erros.ts';
 export const NICHOS_DE_OFICINA = ['mecanica', 'borracharia'] as const;
 export type NichoOficina = (typeof NICHOS_DE_OFICINA)[number];
 
+/** Quantos carros a oficina atende ao mesmo tempo (issue #30). O banco garante só o mínimo. */
+export const CAPACIDADE_MINIMA_DE_ATENDIMENTOS = 1;
+export const CAPACIDADE_MAXIMA_DE_ATENDIMENTOS = 20;
+
 export interface DadosDaOficina {
   id: string;
   nome: string;
@@ -24,6 +28,8 @@ export interface AlteracoesDaOficina {
   nichos?: string[];
   endereco?: string | null;
   formasPagamento?: string | null;
+  /** Inteiro de 1 a 20; null não é aceito (a capacidade não pode ser apagada). */
+  capacidadeAtendimentosSimultaneos?: number;
 }
 
 interface LinhaOficina {
@@ -59,10 +65,26 @@ export function validarNichos(nichos: string[]): NichoOficina[] {
   return nichos as NichoOficina[];
 }
 
+/** Inteiro de 1 a 20 (null, texto e fração são recusados). Lança ErroDeValidacao. */
+export function validarCapacidadeDeAtendimentos(capacidade: unknown): number {
+  if (
+    typeof capacidade !== 'number' ||
+    !Number.isInteger(capacidade) ||
+    capacidade < CAPACIDADE_MINIMA_DE_ATENDIMENTOS ||
+    capacidade > CAPACIDADE_MAXIMA_DE_ATENDIMENTOS
+  ) {
+    throw new ErroDeValidacao(
+      `A capacidade precisa ser um inteiro de ${CAPACIDADE_MINIMA_DE_ATENDIMENTOS} a ${CAPACIDADE_MAXIMA_DE_ATENDIMENTOS} (quantos carros a oficina atende ao mesmo tempo)`,
+    );
+  }
+  return capacidade;
+}
+
 /**
- * Altera nome, nichos, endereço e formas de pagamento da oficina. Devolve os dados
- * atualizados, ou null se a oficina não existe. Lança ErroDeValidacao se o nome
- * ficar vazio ou os nichos forem inválidos.
+ * Altera nome, nichos, endereço, formas de pagamento e capacidade de atendimentos
+ * simultâneos da oficina. Devolve os dados atualizados, ou null se a oficina não existe.
+ * Lança ErroDeValidacao se o nome ficar vazio, os nichos forem inválidos ou a capacidade
+ * estiver fora de 1 a 20.
  */
 export async function atualizarDadosDaOficina(
   pool: PoolDeConexoes,
@@ -74,6 +96,10 @@ export async function atualizarDadosDaOficina(
     throw new ErroDeValidacao('O nome da oficina não pode ficar vazio');
   }
   const nichos = alteracoes.nichos !== undefined ? validarNichos(alteracoes.nichos) : null;
+  const capacidade =
+    alteracoes.capacidadeAtendimentosSimultaneos !== undefined
+      ? validarCapacidadeDeAtendimentos(alteracoes.capacidadeAtendimentosSimultaneos)
+      : null;
 
   // Cada coluna só muda se o campo veio: $n::boolean diz se veio, o valor vem em seguida.
   const resultado = await pool.query<LinhaOficina>(
@@ -81,7 +107,9 @@ export async function atualizarDadosDaOficina(
      SET nome             = CASE WHEN $2::boolean THEN $3 ELSE nome END,
          endereco         = CASE WHEN $4::boolean THEN $5 ELSE endereco END,
          formas_pagamento = CASE WHEN $6::boolean THEN $7 ELSE formas_pagamento END,
-         nichos           = CASE WHEN $8::boolean THEN $9::nicho_oficina[] ELSE nichos END
+         nichos           = CASE WHEN $8::boolean THEN $9::nicho_oficina[] ELSE nichos END,
+         capacidade_atendimentos_simultaneos =
+                            CASE WHEN $10::boolean THEN $11::integer ELSE capacidade_atendimentos_simultaneos END
      WHERE id = $1
      RETURNING ${COLUNAS_PUBLICAS}`,
     [
@@ -94,6 +122,8 @@ export async function atualizarDadosDaOficina(
       textoOuNulo(alteracoes.formasPagamento),
       nichos !== null,
       nichos,
+      capacidade !== null,
+      capacidade,
     ],
   );
   return resultado.rows[0] ? paraDadosDaOficina(resultado.rows[0]) : null;

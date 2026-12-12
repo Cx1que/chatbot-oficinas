@@ -15,7 +15,10 @@ export * from './autenticacao/index.ts';
 export {
   atualizarDadosDaOficina,
   buscarDadosDaOficina,
+  CAPACIDADE_MAXIMA_DE_ATENDIMENTOS,
+  CAPACIDADE_MINIMA_DE_ATENDIMENTOS,
   NICHOS_DE_OFICINA,
+  validarCapacidadeDeAtendimentos,
   validarNichos,
   type AlteracoesDaOficina,
   type DadosDaOficina,
