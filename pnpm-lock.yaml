@@ -280,6 +280,9 @@ importers:
       '@oficinabot/banco':
         specifier: workspace:*
         version: link:../banco
+      '@oficinabot/whatsapp':
+        specifier: workspace:*
+        version: link:../whatsapp
 
   packages/whatsapp: {}
 
