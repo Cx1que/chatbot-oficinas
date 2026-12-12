@@ -39,6 +39,26 @@ export {
   type TipoPreco,
 } from './servicos/servicos.ts';
 export {
+  alterarPneu,
+  ARO_MAXIMO_DO_PNEU,
+  ARO_MINIMO_DO_PNEU,
+  criarPneu,
+  excluirPneu,
+  formatarMedidaDoPneu,
+  LARGURA_MAXIMA_DO_PNEU,
+  LARGURA_MINIMA_DO_PNEU,
+  listarPneus,
+  PERFIL_MAXIMO_DO_PNEU,
+  PERFIL_MINIMO_DO_PNEU,
+  TAMANHO_MAXIMO_DA_MARCA_DO_PNEU,
+  validarDadosDoPneu,
+  type AlteracoesDoPneu,
+  type DadosDoNovoPneu,
+  type FiltroDePneus,
+  type PneuDaOficina,
+  type PneuValidado,
+} from './pneus/pneus.ts';
+export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,
   type VeiculoDoCliente,
