@@ -40,8 +40,8 @@ Legenda: ✅ feito · 🔲 planejado
 | ✅ | MVP | `GET /oficina` | #3 | Dados da oficina do usuário. |
 | ✅ | MVP | `PATCH /oficina` | #3, #24 | Edita nome, nichos, endereço e formas de pagamento. |
 | 🔲 | MVP | `PATCH /oficina/bot` | #34 | Pausa ou reativa o bot. |
-| 🔲 | MVP | `GET /oficina/horarios-funcionamento` | #29 | Horários da semana. |
-| 🔲 | MVP | `PUT /oficina/horarios-funcionamento` | #29 | Substitui a semana inteira de uma vez (apaga e regrava numa transação). |
+| ✅ | MVP | `GET /oficina/horarios-funcionamento` | #29 | Os 7 dias (0 = domingo), cada um com suas faixas "HH:MM" ordenadas; o intervalo é o espaço entre faixas e dia sem faixa é fechado. Dono e mecânico. |
+| ✅ | MVP | `PUT /oficina/horarios-funcionamento` | #29 | Só o dono. Corpo `{ dias: [{ diaSemana, faixas: [{ abertura, fechamento }] }] }` com os 7 dias e até 3 faixas por dia, sem sobrepor nem encostar. Substitui a semana inteira de uma vez (apaga e regrava numa transação). |
 | 🔲 | MVP | `GET \| POST \| DELETE /oficina/bloqueios` | #32 | Feriados e folgas. |
 | 🔲 | V2 | `POST /oficina/logo` | #54 | Upload da logo para o storage (usada no PDF do orçamento). |
 

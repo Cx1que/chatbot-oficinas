@@ -24,6 +24,7 @@ const TAGS = [
   { name: 'Clientes', description: 'Clientes da oficina (motoristas que falaram com o bot) e veículos.' },
   { name: 'Serviços', description: 'Catálogo padrão por nicho e serviços da oficina, com preço e duração.' },
   { name: 'Pneus', description: 'Estoque de pneus por medida (largura/perfil aro), com preço por unidade e quantidade.' },
+  { name: 'Agenda', description: 'Horário de funcionamento da oficina, com os intervalos de cada dia.' },
   { name: 'Webhook do WhatsApp', description: 'Chamado pela Meta (ou pelo simulador local): verificação e recebimento de mensagens e status.' },
 ];
 

@@ -59,6 +59,18 @@ export {
   type PneuValidado,
 } from './pneus/pneus.ts';
 export {
+  buscarHorariosDeFuncionamento,
+  MAXIMO_DE_FAIXAS_POR_DIA,
+  nomeDoDiaDaSemana,
+  PADRAO_DE_HORARIO,
+  QUANTIDADE_DE_DIAS_DA_SEMANA,
+  substituirHorariosDeFuncionamento,
+  validarSemanaDeFuncionamento,
+  type DiaDeFuncionamento,
+  type FaixaDeHorario,
+  type SemanaDeFuncionamento,
+} from './agenda/horarios-funcionamento.ts';
+export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,
   type VeiculoDoCliente,
