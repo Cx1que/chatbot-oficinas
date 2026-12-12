@@ -170,6 +170,17 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Horário de verão:** o Brasil não tem hoje, mas a base IANA guarda as regras e elas podem voltar. Hora que não existe (o relógio pula) avança o tamanho do pulo; hora que se repete (o relógio volta) é a primeira vez. É o critério "compatible" do Temporal.
 - **Mudar o fuso não altera instantes já gravados:** um agendamento das 11:00 UTC continua nesse instante; o que muda é como o horário de funcionamento é lido dali em diante.
 
+## Bloqueios da agenda (issue #32)
+
+- **Entrada com horários opcionais:** o dono informa a data e a hora da oficina: `{ dataInicio, horarioInicio?, dataFim?, horarioFim?, motivo? }`. Sem `horarioInicio`, começa às 00:00; sem `dataFim`, termina no mesmo dia; sem `horarioFim`, vai até o fim do dia. Assim, um feriado é só `{ dataInicio }`, e "a partir das 15:00" é `{ dataInicio, horarioInicio }`. A conversão para instantes usa o fuso da oficina e as funções de `agenda/fuso-horario.ts`.
+- **Fim exclusivo:** o bloqueio vale do início até antes do fim (um dia inteiro vai até 00:00 do dia seguinte). Na resposta, um fim às 00:00 volta como o dia anterior sem horário, igual ao que o dono digitou. A representação local é calculada no fuso atual da oficina.
+- **Sem edição:** para mudar um bloqueio, o dono apaga e cria de novo.
+- **Bloqueios podem se sobrepor:** não é erro; para a agenda, basta estar em qualquer um deles.
+- **Motivo interno:** o bot não mostra o motivo ao cliente.
+- **Regras:** fim depois do início; período que já terminou não é aceito (começar no passado e terminar no futuro, sim); até 366 dias; motivo até 100 caracteres.
+- **Bloquear não cancela agendamentos já feitos:** a agenda (#31) deve avisar o dono quando houver agendamentos dentro de um bloqueio.
+- **V2:** feriados automáticos (nacionais e locais) e bloqueios recorrentes (ex.: todo sábado à tarde).
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.
