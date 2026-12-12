@@ -6,7 +6,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 |---|---|---|
 | MVP | `oficina` | O tenant. nome, nichos (lista, pelo menos um), endereço, formas de pagamento, capacidade, bot_ativo, IDs do WhatsApp (phone_number_id, WABA), logo_url. |
 | MVP | `usuario` | Acesso ao painel. nome, email, senha_hash, perfil (super_admin, dono; mecanico na V2), oficina_id (nulo para super admin). |
-| MVP | `horario_funcionamento` | dia_semana (0–6), hora_abertura, hora_fechamento. |
+| MVP | `horario_funcionamento` | Cada linha é uma faixa de horário de um dia: dia_semana (0 = domingo a 6), hora_abertura, hora_fechamento. Um dia pode ter várias faixas (o intervalo de almoço é o espaço entre elas); dia sem linha é dia fechado. O painel grava a semana inteira de uma vez (apaga e regrava numa transação). |
 | MVP | `bloqueio_agenda` | Feriados e folgas: inicio, fim, motivo. |
 | MVP | `servico_padrao` | Catálogo por nicho mantido por você: nome, descrição, tipo_preco e duração estimada (só sugestões; nunca preço). Nome único por nicho, sem diferenciar maiúsculas. |
 | MVP | `servico` | Serviços da oficina: nome, descrição, tipo_preco (fixo, a_partir_de, sob_avaliacao), preco_centavos, duração, ativo, servico_padrao_id (nulo para serviço próprio). Nome único na oficina sem diferenciar maiúsculas; cada modelo do catálogo ativado no máximo uma vez por oficina. |
