@@ -2,7 +2,8 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
-import { criarUsuario, ErroDeValidacao, type DadosDoNovoUsuario } from './criar-usuario.ts';
+import { ErroDeValidacao } from '../erros.ts';
+import { criarUsuario, type DadosDoNovoUsuario } from './criar-usuario.ts';
 import { senhaConfere } from './senha.ts';
 
 // Teste de integração: precisa do Postgres do docker-compose com as migrações aplicadas.

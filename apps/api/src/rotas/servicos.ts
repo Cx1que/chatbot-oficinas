@@ -1,10 +1,8 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { PoolDeConexoes } from '@oficinabot/banco';
 import {
   atualizarServico,
   criarServico,
-  ErroDeConflito,
-  ErroDeValidacao,
   listarCatalogoPadrao,
   listarServicos,
   type AlteracoesDoServico,
@@ -17,6 +15,7 @@ import {
   ESQUEMA_ROTA_CRIAR_SERVICO,
   ESQUEMA_ROTA_LISTAR_SERVICOS,
 } from '../esquemas/servicos.ts';
+import { responderErroDeNegocio } from './responder-erro-de-negocio.ts';
 
 // Catálogo de serviços (issues #24 a #27). Dono e mecânico consultam; só o dono cria e altera.
 // Os esquemas (formato, documentação e respostas) ficam em esquemas/servicos.ts;
@@ -24,17 +23,6 @@ import {
 
 export interface OpcoesRotasServicos {
   pool: PoolDeConexoes;
-}
-
-/** ErroDeValidacao → 400, ErroDeConflito → 409; o resto sobe (500). */
-function responderErroDeNegocio(erro: unknown, resposta: FastifyReply) {
-  if (erro instanceof ErroDeValidacao) {
-    return resposta.code(400).send({ mensagem: erro.message });
-  }
-  if (erro instanceof ErroDeConflito) {
-    return resposta.code(409).send({ mensagem: erro.message });
-  }
-  throw erro;
 }
 
 export async function rotasServicos(app: FastifyInstance, opcoes: OpcoesRotasServicos): Promise<void> {

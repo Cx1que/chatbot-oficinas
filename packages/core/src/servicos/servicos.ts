@@ -1,7 +1,6 @@
 import { executarEmTransacao, type PoolDeConexoes } from '@oficinabot/banco';
 import { LIMITES_DO_WHATSAPP } from '@oficinabot/whatsapp';
-import { ErroDeValidacao } from '../autenticacao/criar-usuario.ts';
-import { ErroDeConflito } from '../erros.ts';
+import { ErroDeConflito, ErroDeValidacao } from '../erros.ts';
 import { ehUuid } from '../identificadores.ts';
 import type { NichoOficina } from '../oficina/dados-da-oficina.ts';
 

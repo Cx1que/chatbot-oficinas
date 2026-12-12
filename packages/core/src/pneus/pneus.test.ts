@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ErroDeValidacao } from '../autenticacao/criar-usuario.ts';
+import { ErroDeValidacao } from '../erros.ts';
 import { formatarMedidaDoPneu, validarDadosDoPneu } from './pneus.ts';
 
 const PNEU_VALIDO = { largura: 175, perfil: 65, aro: 14, marca: 'Pirelli', precoCentavos: 35000, quantidade: 4 };

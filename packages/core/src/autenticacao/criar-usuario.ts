@@ -1,13 +1,9 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
+import { ErroDeValidacao } from '../erros.ts';
 import { gerarHashDeSenha } from './senha.ts';
 import { normalizarEmail, PERFIS_DE_USUARIO, type PerfilUsuario } from './tipos.ts';
 
 export const TAMANHO_MINIMO_DA_SENHA = 10;
-
-/** Erro de dado inválido: a mensagem pode ser mostrada como está para quem cadastrou. */
-export class ErroDeValidacao extends Error {
-  name = 'ErroDeValidacao';
-}
 
 export interface DadosDoNovoUsuario {
   nome: string;

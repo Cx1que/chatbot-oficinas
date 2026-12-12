@@ -1,6 +1,5 @@
 import { executarEmTransacao, type PoolDeConexoes } from '@oficinabot/banco';
-import { ErroDeValidacao } from '../autenticacao/criar-usuario.ts';
-import { ErroDeConflito } from '../erros.ts';
+import { ErroDeConflito, ErroDeValidacao } from '../erros.ts';
 import { ehUuid } from '../identificadores.ts';
 
 // Estoque de pneus por medida (issue #28). Isolamento por oficina: assinatura
