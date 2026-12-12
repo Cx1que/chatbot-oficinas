@@ -1,6 +1,7 @@
 import type { Queue } from 'bullmq';
+import type { PoolDeConexoes } from '@oficinabot/banco';
+import { carregarDadosParaOBot, gravarEtapaDaConversa, responderMensagemDoBot } from '@oficinabot/core';
 import { gerarIdDoJobDeResposta, type DadosJobEnvioWhatsapp, type EventoMensagemRecebida } from '@oficinabot/whatsapp';
-import { montarRespostaEco } from './resposta-eco.ts';
 
 /** Mensagem que acabou de ser gravada (registrarMensagemRecebida devolveu "registrada"). */
 export interface MensagemRegistrada {
@@ -23,31 +24,44 @@ export const OPCOES_PADRAO_DO_JOB_DE_ENVIO = {
 } as const;
 
 /**
- * Sem resposta configurada (eco desligado), devolve undefined: o worker só grava,
- * como antes da #78. Os fluxos reais do bot (#10 em diante) entram aqui.
+ * Resposta do bot (#10): carrega a oficina e a conversa, decide com a função pura do core,
+ * enfileira o envio e só depois grava a nova etapa da conversa.
+ *
+ * Se o processo cair entre enfileirar e gravar a etapa, a mensagem continua sem a resposta
+ * marcada como decidida: a repetição do job do webhook decide de novo a partir da etapa
+ * antiga (mesmo resultado), o jobId determinístico descarta o segundo envio e a etapa é gravada.
  */
 export function criarResponderMensagem(opcoes: {
-  respostaEco: boolean;
+  pool: PoolDeConexoes;
   filaDeEnvio: Queue<DadosJobEnvioWhatsapp>;
-}): ResponderMensagem | undefined {
-  if (!opcoes.respostaEco) {
-    return undefined;
-  }
-
+}): ResponderMensagem {
   return async (mensagemRegistrada) => {
+    const { oficinaId, conversaId, evento } = mensagemRegistrada;
+    const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId);
+    if (dadosParaOBot === null) {
+      throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
+    }
+    const respostaDoBot = responderMensagemDoBot({
+      mensagem: { tipo: evento.tipo, conteudoTexto: evento.conteudoTexto, idDaOpcaoEscolhida: evento.idDaOpcaoEscolhida },
+      conversa: dadosParaOBot.conversa,
+      oficina: dadosParaOBot.oficina,
+    });
+
     const dadosDoJob: DadosJobEnvioWhatsapp = {
-      oficinaId: mensagemRegistrada.oficinaId,
-      conversaId: mensagemRegistrada.conversaId,
+      oficinaId,
+      conversaId,
       destino: {
-        phoneNumberId: mensagemRegistrada.evento.phoneNumberId,
-        telefoneWhatsapp: mensagemRegistrada.evento.telefoneWhatsapp,
+        phoneNumberId: evento.phoneNumberId,
+        telefoneWhatsapp: evento.telefoneWhatsapp,
       },
-      conteudo: montarRespostaEco(mensagemRegistrada.evento),
+      conteudo: respostaDoBot.conteudo,
       mensagemRecebidaId: mensagemRegistrada.mensagemId,
     };
     await opcoes.filaDeEnvio.add('resposta', dadosDoJob, {
       jobId: gerarIdDoJobDeResposta(mensagemRegistrada.mensagemId),
     });
+
+    await gravarEtapaDaConversa(opcoes.pool, oficinaId, conversaId, respostaDoBot.novaEtapa, respostaDoBot.novoContexto);
     return true;
   };
 }

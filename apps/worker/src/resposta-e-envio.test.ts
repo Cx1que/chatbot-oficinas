@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
-import { alterarBotAtivo } from '@oficinabot/core';
+import { alterarBotAtivo, mensagemDeBoasVindasPadrao, montarMenu } from '@oficinabot/core';
 import type { CanalDeMensagens, DadosJobEnvioWhatsapp, DestinoDaMensagem } from '@oficinabot/whatsapp';
 import { processarEnvioWhatsapp } from './processar-envio-whatsapp.ts';
 import { processarWebhookWhatsapp } from './processar-webhook-whatsapp.ts';
@@ -68,6 +68,11 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     return Object.values(contagem).reduce((total, quantidade) => total + quantidade, 0);
   }
 
+  async function lerEtapaDaConversa(conversaId: string) {
+    const resultado = await pool.query('SELECT etapa_atual, contexto_etapa FROM conversa WHERE id = $1', [conversaId]);
+    return resultado.rows[0];
+  }
+
   async function buscarIdDaMensagemRecebida(whatsappMessageId: string): Promise<string> {
     const resultado = await pool.query<{ id: string }>('SELECT id FROM mensagem WHERE whatsapp_message_id = $1', [whatsappMessageId]);
     return resultado.rows[0]!.id;
@@ -95,9 +100,9 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     await pool.end();
   });
 
-  it('mensagem registrada com o eco ligado gera exatamente um job de envio, com jobId determinístico', async () => {
+  it('mensagem registrada gera exatamente um job de envio com o menu (jobId determinístico) e grava etapa_atual = "menu"', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    const responder = criarResponderMensagem({ respostaEco: true, filaDeEnvio });
+    const responder = criarResponderMensagem({ pool, filaDeEnvio });
 
     const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), responder);
 
@@ -109,13 +114,34 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     assert.ok(job, 'o job deveria ter o id resposta-<id da mensagem recebida>');
     assert.equal(job.data.oficinaId, oficinaId);
     assert.deepEqual(job.data.destino, { phoneNumberId, telefoneWhatsapp: telefoneCliente });
-    assert.deepEqual(job.data.conteudo, { tipo: 'texto', texto: 'Recebi: Oi' });
+    assert.deepEqual(job.data.conteudo, montarMenu(mensagemDeBoasVindasPadrao('Oficina Envio Teste'), { temPneusCadastrados: false }));
+    assert.equal(job.data.conteudo.tipo, 'lista');
     assert.equal(job.data.mensagemRecebidaId, mensagemRecebidaId);
+    assert.deepEqual(await lerEtapaDaConversa(job.data.conversaId), { etapa_atual: 'menu', contexto_etapa: {} });
+  });
+
+  it('se o processo cair entre enfileirar e gravar a etapa, a repetição não duplica o envio e grava a etapa', async () => {
+    const whatsappMessageId = `wamid.${randomUUID()}`;
+    const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi');
+    const responder = criarResponderMensagem({ pool, filaDeEnvio });
+    await processarWebhookWhatsapp(pool, payload, responder);
+    const mensagemRecebidaId = await buscarIdDaMensagemRecebida(whatsappMessageId);
+    const job = await filaDeEnvio.getJob(`resposta-${mensagemRecebidaId}`);
+    const jobsAntes = await contarJobsNaFila();
+    // Simula a queda: o job de envio existe, mas nem a etapa nem a decisão foram gravadas.
+    await pool.query(`UPDATE conversa SET etapa_atual = NULL, contexto_etapa = '{}' WHERE id = $1`, [job!.data.conversaId]);
+    await pool.query('UPDATE mensagem SET resposta_decidida_em = NULL WHERE id = $1', [mensagemRecebidaId]);
+
+    const resumo = await processarWebhookWhatsapp(pool, payload, responder);
+
+    assert.equal(resumo.respostasRetomadas, 1);
+    assert.equal(await contarJobsNaFila(), jobsAntes);
+    assert.deepEqual(await lerEtapaDaConversa(job!.data.conversaId), { etapa_atual: 'menu', contexto_etapa: {} });
   });
 
   it('mensagem duplicada não gera envio, e o mesmo jobId nunca vira dois jobs', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    const responder = criarResponderMensagem({ respostaEco: true, filaDeEnvio })!;
+    const responder = criarResponderMensagem({ pool, filaDeEnvio });
     const payload = montarPayloadDeTexto(whatsappMessageId, 'Tem pneu aro 14?');
     const jobsAntes = await contarJobsNaFila();
 
@@ -132,21 +158,9 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     assert.equal(await contarJobsNaFila(), jobsAntes + 1);
   });
 
-  it('com o eco desligado, a mensagem é gravada e nada é enviado', async () => {
-    const jobsAntes = await contarJobsNaFila();
-    const responder = criarResponderMensagem({ respostaEco: false, filaDeEnvio });
-
-    const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(`wamid.${randomUUID()}`, 'Oi de novo'), responder);
-
-    assert.equal(responder, undefined);
-    assert.equal(resumo.mensagensRegistradas, 1);
-    assert.equal(resumo.respostasEnfileiradas, 0);
-    assert.equal(await contarJobsNaFila(), jobsAntes);
-  });
-
   it('o processador de envio envia e grava a saída com o whatsapp_message_id devolvido', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'botoes'), criarResponderMensagem({ respostaEco: true, filaDeEnvio }));
+    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'oi'), criarResponderMensagem({ pool, filaDeEnvio }));
     const job = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(whatsappMessageId)}`);
     const { canal, envios } = criarCanalFalso();
 
@@ -163,7 +177,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
       direcao: 'saida',
       autor: 'bot',
       tipo: 'interactive',
-      conteudo_texto: 'Exemplo de botões. Escolha uma opção:',
+      conteudo_texto: mensagemDeBoasVindasPadrao('Oficina Envio Teste'),
       categoria_cobranca: 'servico',
       conversa_id: job!.data.conversaId,
     });
@@ -171,7 +185,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
 
   it('com a janela de 24h fechada, não envia nem grava', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), criarResponderMensagem({ respostaEco: true, filaDeEnvio }));
+    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), criarResponderMensagem({ pool, filaDeEnvio }));
     const job = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(whatsappMessageId)}`);
     await pool.query(`UPDATE conversa SET janela_atendimento_expira_em = now() - interval '1 minute' WHERE id = $1`, [job!.data.conversaId]);
     const saidasAntes = await pool.query(`SELECT count(*)::int AS total FROM mensagem WHERE oficina_id = $1 AND direcao = 'saida'`, [oficinaId]);
@@ -195,8 +209,8 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
       return resultado.rows[0]!.resposta_decidida_em;
     }
 
-    it('com o bot pausado e o eco ligado, grava a mensagem, marca a decisão e não cria job; reativando, volta a responder', async () => {
-      const responder = criarResponderMensagem({ respostaEco: true, filaDeEnvio });
+    it('com o bot pausado, grava a mensagem, marca a decisão e não cria job; reativando, volta a responder', async () => {
+      const responder = criarResponderMensagem({ pool, filaDeEnvio });
       const jobsAntes = await contarJobsNaFila();
       await alterarBotAtivo(pool, oficinaId, false);
       try {
@@ -220,7 +234,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     });
 
     it('duplicada com resposta pendente também não é respondida com o bot pausado', async () => {
-      const responder = criarResponderMensagem({ respostaEco: true, filaDeEnvio });
+      const responder = criarResponderMensagem({ pool, filaDeEnvio });
       const whatsappMessageId = `wamid.${randomUUID()}`;
       const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi');
       // Gravada sem decidir a resposta, como quando o enfileiramento falha.

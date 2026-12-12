@@ -75,7 +75,7 @@ export async function processarWebhookWhatsapp(
           }
           // Bot pausado (oficina.bot_ativo = false): a mensagem fica gravada e aparece no
           // painel, mas o bot não responde; a decisão de não responder é marcada mesmo assim.
-          // Vale para qualquer resposta (eco ou fluxos do bot). A duplicada com resposta
+          // Vale para qualquer resposta (menu e fluxos do bot). A duplicada com resposta
           // pendente é rara (o enfileiramento falhou antes) e relê o bot_ativo agora.
           const botAtivo =
             resultado.situacao === 'registrada'

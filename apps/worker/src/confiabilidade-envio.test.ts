@@ -79,7 +79,7 @@ describe('confiabilidade do envio (#80)', { skip: variaveisFaltando && 'DATABASE
     it('falha ao enfileirar depois da gravação: na repetição a resposta é enfileirada uma vez e a decisão fica marcada', async () => {
       const whatsappMessageId = `wamid.${randomUUID()}`;
       const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi');
-      const responderDeVerdade = criarResponderMensagem({ respostaEco: true, filaDeEnvio })!;
+      const responderDeVerdade = criarResponderMensagem({ pool, filaDeEnvio });
       const responderComRedisFora: ResponderMensagem = async () => {
         throw new Error('Redis fora do ar por um instante');
       };
@@ -109,7 +109,7 @@ describe('confiabilidade do envio (#80)', { skip: variaveisFaltando && 'DATABASE
     it('se a decisão rodar duas vezes (enfileirou, mas a marcação não chegou a gravar), o jobId barra a segunda resposta', async () => {
       const whatsappMessageId = `wamid.${randomUUID()}`;
       const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi de novo');
-      const responder = criarResponderMensagem({ respostaEco: true, filaDeEnvio })!;
+      const responder = criarResponderMensagem({ pool, filaDeEnvio });
       await processarWebhookWhatsapp(pool, payload, responder);
       const mensagem = await lerMensagemRecebida(whatsappMessageId);
       // Simula a marcação perdida: volta a decisão para pendente.
@@ -121,10 +121,10 @@ describe('confiabilidade do envio (#80)', { skip: variaveisFaltando && 'DATABASE
       assert.equal(await contarJobsDaMensagem(mensagem.id), 1);
     });
 
-    it('com o eco desligado, a decisão (não responder) é marcada e nada é enfileirado', async () => {
+    it('sem responder (como com o bot pausado), a decisão (não responder) é marcada e nada é enfileirado', async () => {
       const whatsappMessageId = `wamid.${randomUUID()}`;
 
-      const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), criarResponderMensagem({ respostaEco: false, filaDeEnvio }));
+      const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), undefined);
 
       const mensagem = await lerMensagemRecebida(whatsappMessageId);
       assert.equal(resumo.respostasEnfileiradas, 0);
