@@ -1,4 +1,5 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
+import { listarServicos } from '../servicos/servicos.ts';
 import type { ContextoDaEtapa, ConversaParaOBot, OficinaParaOBot } from './responder-mensagem-do-bot.ts';
 
 // Carrega o que responderMensagemDoBot precisa e grava o novo estado da conversa.
@@ -43,11 +44,21 @@ export async function carregarDadosParaOBot(
   if (!linhaOficina || !linhaConversa) {
     return null;
   }
+  // Serviços ativos, ordenados por nome: preço e duração lidos do banco a cada mensagem (#11).
+  const servicosAtivos = await listarServicos(pool, oficinaId, { ativo: true });
   return {
     oficina: {
       nome: linhaOficina.nome,
       mensagemBoasVindas: linhaOficina.mensagem_boas_vindas,
       temPneusCadastrados: linhaOficina.tem_pneus_cadastrados,
+      servicosAtivos: servicosAtivos.map((servico) => ({
+        id: servico.id,
+        nome: servico.nome,
+        descricao: servico.descricao,
+        tipoPreco: servico.tipoPreco,
+        precoCentavos: servico.precoCentavos,
+        duracaoEstimadaMinutos: servico.duracaoEstimadaMinutos,
+      })),
     },
     conversa: { etapaAtual: linhaConversa.etapa_atual, contextoEtapa: linhaConversa.contexto_etapa },
   };

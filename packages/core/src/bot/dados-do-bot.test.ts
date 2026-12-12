@@ -33,6 +33,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   after(async () => {
     const oficinas = [[oficinaAId, oficinaBId]];
     await pool.query('DELETE FROM pneu_estoque WHERE oficina_id = ANY($1)', oficinas);
+    await pool.query('DELETE FROM servico WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM conversa WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM cliente WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM oficina WHERE id = ANY($1)', oficinas);
@@ -42,7 +43,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('carrega a oficina e a conversa nova (sem etapa); temPneusCadastrados vira true com um pneu de quantidade 0', async () => {
     const antes = await carregarDadosParaOBot(pool, oficinaAId, conversaAId);
     assert.deepEqual(antes, {
-      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, temPneusCadastrados: false },
+      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [] },
       conversa: { etapaAtual: null, contextoEtapa: {} },
     });
 
@@ -78,5 +79,34 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId);
     assert.notEqual(dados?.conversa.etapaAtual, 'invadida');
     assert.equal(await carregarDadosParaOBot(pool, randomUUID(), conversaAId), null);
+  });
+
+  it('traz só os serviços ativos da própria oficina, ordenados por nome (#11)', async () => {
+    const inserirServico = (oficinaId: string, nome: string, ativo: boolean, preco: number | null, tipo = 'fixo', duracao: number | null = null) =>
+      pool.query(
+        `INSERT INTO servico (oficina_id, nome, descricao, tipo_preco, preco_centavos, duracao_estimada_minutos, ativo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [oficinaId, nome, nome === 'balanceamento' ? 'Rodas dianteiras' : null, tipo, preco, duracao, ativo],
+      );
+    await inserirServico(oficinaAId, 'Troca de óleo', true, 8000, 'fixo', 40);
+    await inserirServico(oficinaAId, 'balanceamento', true, 5000, 'a_partir_de');
+    await inserirServico(oficinaAId, 'Funilaria', true, null, 'sob_avaliacao', 90);
+    await inserirServico(oficinaAId, 'Alinhamento antigo', false, 7000);
+    await inserirServico(oficinaBId, 'Alinhamento da B', true, 6000);
+
+    const dadosDaOficinaA = await carregarDadosParaOBot(pool, oficinaAId, conversaAId);
+    const servicosDaA = dadosDaOficinaA!.oficina.servicosAtivos;
+
+    assert.deepEqual(
+      servicosDaA.map(({ id: _id, ...servicoSemId }) => servicoSemId),
+      [
+        { nome: 'balanceamento', descricao: 'Rodas dianteiras', tipoPreco: 'a_partir_de', precoCentavos: 5000, duracaoEstimadaMinutos: null },
+        { nome: 'Funilaria', descricao: null, tipoPreco: 'sob_avaliacao', precoCentavos: null, duracaoEstimadaMinutos: 90 },
+        { nome: 'Troca de óleo', descricao: null, tipoPreco: 'fixo', precoCentavos: 8000, duracaoEstimadaMinutos: 40 },
+      ],
+    );
+    assert.ok(servicosDaA.every((servico) => typeof servico.id === 'string'));
+    const servicosDaB = await pool.query<{ id: string }>('SELECT id FROM servico WHERE oficina_id = $1', [oficinaBId]);
+    assert.ok(!servicosDaA.some((servico) => servico.id === servicosDaB.rows[0]!.id), 'serviço da oficina B apareceu para a A');
   });
 });

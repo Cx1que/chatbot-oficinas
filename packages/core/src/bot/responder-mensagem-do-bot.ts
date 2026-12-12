@@ -1,4 +1,18 @@
 import type { ConteudoDaMensagem, LinhaDaLista, MensagemComLista } from '@oficinabot/whatsapp';
+import {
+  ETAPA_DETALHE_DO_SERVICO,
+  ETAPA_ESCOLHENDO_SERVICO,
+  lerNumeroDaPagina,
+  montarDetalheDoServico,
+  montarListaDeServicos,
+  PREFIXO_DA_PAGINA_DE_SERVICOS,
+  PREFIXO_DE_AGENDAR_SERVICO,
+  PREFIXO_DO_SERVICO,
+  TEXTO_DA_LISTA_DE_SERVICOS,
+  TEXTO_SEM_SERVICOS,
+  TEXTO_SERVICO_INDISPONIVEL,
+  type ServicoParaOBot,
+} from './fluxo-precos.ts';
 
 // Lógica do bot (issue #10): função PURA, sem banco e sem fila. Recebe a mensagem do cliente,
 // o estado da conversa e os dados da oficina, e devolve a resposta e o novo estado da conversa.
@@ -15,6 +29,8 @@ export const IDS_DO_MENU = {
   pneus: 'menu:pneus',
   informacoes: 'menu:informacoes',
   atendente: 'menu:atendente',
+  /** Volta ao menu (botão "Menu"); não tem linha no menu. */
+  inicio: 'menu:inicio',
 } as const;
 
 const PREFIXO_DAS_OPCOES_DO_MENU = 'menu:';
@@ -24,6 +40,8 @@ export const SAUDACOES_QUE_REABREM_O_MENU = ['menu', 'oi', 'ola', 'inicio', 'bom
 
 export const TEXTO_DA_OPCAO_EM_CONSTRUCAO = 'Essa opção ainda está em construção. Escolha outra:';
 export const TEXTO_NAO_ENTENDI = 'Não entendi 😅 Escolha uma das opções:';
+/** Corpo do menu aberto pelo botão "Menu" (menu:inicio), sem repetir as boas-vindas. */
+export const TEXTO_DO_MENU_SEM_BOAS_VINDAS = 'Como posso ajudar?';
 export const TEXTO_DO_BOTAO_DO_MENU = 'Ver opções';
 const TITULO_DA_SECAO_DO_MENU = 'Opções';
 
@@ -51,6 +69,8 @@ export interface OficinaParaOBot {
   mensagemBoasVindas: string | null;
   /** Pelo menos um pneu cadastrado, mesmo com quantidade 0. */
   temPneusCadastrados: boolean;
+  /** Serviços ativos da oficina, ordenados por nome (#11). */
+  servicosAtivos: ServicoParaOBot[];
 }
 
 export interface EntradaDoBot {
@@ -68,12 +88,24 @@ export interface RespostaDoBot {
 export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
   const { mensagem, conversa, oficina } = entrada;
 
-  // Clique numa opção do menu vale em qualquer etapa, inclusive numa lista antiga.
-  if (mensagem.idDaOpcaoEscolhida?.startsWith(PREFIXO_DAS_OPCOES_DO_MENU)) {
-    const respostaDaOpcao = responderOpcaoDoMenu(mensagem.idDaOpcaoEscolhida, oficina);
+  // Clique numa opção ("menu:*", "servico:*", "servicos:pagina:*", "agendar:servico:*") vale
+  // em qualquer etapa, inclusive numa lista antiga.
+  const idDaOpcao = mensagem.idDaOpcaoEscolhida;
+  if (idDaOpcao?.startsWith(PREFIXO_DAS_OPCOES_DO_MENU)) {
+    const respostaDaOpcao = responderOpcaoDoMenu(idDaOpcao, oficina);
     if (respostaDaOpcao !== null) {
       return respostaDaOpcao;
     }
+  }
+  if (idDaOpcao?.startsWith(PREFIXO_DA_PAGINA_DE_SERVICOS)) {
+    return mostrarListaDeServicos(oficina, lerNumeroDaPagina(idDaOpcao), TEXTO_DA_LISTA_DE_SERVICOS);
+  }
+  if (idDaOpcao?.startsWith(PREFIXO_DO_SERVICO)) {
+    return mostrarDetalheDoServico(oficina, idDaOpcao.slice(PREFIXO_DO_SERVICO.length));
+  }
+  if (idDaOpcao?.startsWith(PREFIXO_DE_AGENDAR_SERVICO)) {
+    // #13 substitui: agendamento do serviço escolhido, usando o servicoId que vem depois do prefixo.
+    return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
   }
 
   if (conversa.etapaAtual === null || ehSaudacaoQueReabreOMenu(mensagem)) {
@@ -89,8 +121,7 @@ export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
 function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot): RespostaDoBot | null {
   switch (idDaOpcao) {
     case IDS_DO_MENU.precos:
-      // #11 substitui: preços e serviços.
-      return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
+      return mostrarListaDeServicos(oficina, 1, TEXTO_DA_LISTA_DE_SERVICOS);
     case IDS_DO_MENU.agendar:
       // #13 substitui: agendamento.
       return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
@@ -103,9 +134,36 @@ function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot): Resp
     case IDS_DO_MENU.atendente:
       // #16 substitui: falar com atendente.
       return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
+    case IDS_DO_MENU.inicio:
+      return mostrarMenu(TEXTO_DO_MENU_SEM_BOAS_VINDAS, oficina);
     default:
       return null;
   }
+}
+
+/** Página da lista de serviços; sem serviços ativos, o aviso com o menu. */
+function mostrarListaDeServicos(oficina: OficinaParaOBot, numeroDaPagina: number | null, corpo: string): RespostaDoBot {
+  if (oficina.servicosAtivos.length === 0) {
+    return mostrarMenu(TEXTO_SEM_SERVICOS, oficina);
+  }
+  return {
+    conteudo: montarListaDeServicos(oficina.servicosAtivos, numeroDaPagina, corpo),
+    novaEtapa: ETAPA_ESCOLHENDO_SERVICO,
+    novoContexto: {},
+  };
+}
+
+/** Só serviços ativos desta oficina: qualquer outro id (desativado, apagado, inválido) é indisponível. */
+function mostrarDetalheDoServico(oficina: OficinaParaOBot, servicoId: string): RespostaDoBot {
+  const servico = oficina.servicosAtivos.find((servicoAtivo) => servicoAtivo.id === servicoId);
+  if (servico === undefined) {
+    return mostrarListaDeServicos(oficina, 1, `${TEXTO_SERVICO_INDISPONIVEL}\n\n${TEXTO_DA_LISTA_DE_SERVICOS}`);
+  }
+  return {
+    conteudo: montarDetalheDoServico(servico, { verServicos: IDS_DO_MENU.precos, menu: IDS_DO_MENU.inicio }),
+    novaEtapa: ETAPA_DETALHE_DO_SERVICO,
+    novoContexto: { servicoId: servico.id },
+  };
 }
 
 function mostrarMenu(corpo: string, oficina: OficinaParaOBot): RespostaDoBot {
