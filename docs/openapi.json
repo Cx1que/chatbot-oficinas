@@ -534,7 +534,7 @@
         "tags": [
           "Oficina"
         ],
-        "description": "Dono e mecânico. A oficina vem do login, nunca da URL. super_admin recebe 403.",
+        "description": "Dono e mecânico. A oficina vem do login, nunca da URL. Inclui o fuso horário (fusoHorario), em que o horário de funcionamento é lido. super_admin recebe 403.",
         "security": [
           {
             "cookieDeAcesso": []
@@ -580,6 +580,28 @@
                       "type": "integer",
                       "description": "Quantos carros a oficina atende ao mesmo tempo."
                     },
+                    "fusoHorario": {
+                      "type": "string",
+                      "enum": [
+                        "America/Noronha",
+                        "America/Belem",
+                        "America/Fortaleza",
+                        "America/Recife",
+                        "America/Araguaina",
+                        "America/Maceio",
+                        "America/Bahia",
+                        "America/Sao_Paulo",
+                        "America/Campo_Grande",
+                        "America/Cuiaba",
+                        "America/Santarem",
+                        "America/Porto_Velho",
+                        "America/Boa_Vista",
+                        "America/Manaus",
+                        "America/Eirunepe",
+                        "America/Rio_Branco"
+                      ],
+                      "description": "Fuso horário IANA da oficina (padrão America/Sao_Paulo). O horário de funcionamento é lido nesse fuso."
+                    },
                     "botAtivo": {
                       "type": "boolean",
                       "description": "Se o bot está respondendo os clientes."
@@ -596,6 +618,7 @@
                   "endereco": "Rua das Flores, 120 - Centro",
                   "formasPagamento": "Pix, cartão e dinheiro",
                   "capacidadeAtendimentosSimultaneos": 2,
+                  "fusoHorario": "America/Sao_Paulo",
                   "botAtivo": true
                 }
               }
@@ -712,11 +735,11 @@
         }
       },
       "patch": {
-        "summary": "Altera nome, nichos, endereço, formas de pagamento e capacidade de atendimentos da oficina",
+        "summary": "Altera nome, nichos, endereço, formas de pagamento, capacidade de atendimentos e fuso horário da oficina",
         "tags": [
           "Oficina"
         ],
-        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20 (null, texto ou fração respondem 400): um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
+        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20 (null, texto ou fração respondem 400): um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. fusoHorario é o fuso IANA da oficina, um dos fusos do Brasil (padrão America/Sao_Paulo; fora da lista ou null respondem 400): o horário de funcionamento é lido nesse fuso. Mudar o fuso não altera agendamentos e bloqueios já gravados, que são instantes. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
         "requestBody": {
           "required": true,
           "content": {
@@ -770,6 +793,29 @@
                     "maximum": 20,
                     "description": "Quantos carros a oficina atende ao mesmo tempo, de 1 a 20. Não pode ser null.",
                     "example": 2
+                  },
+                  "fusoHorario": {
+                    "type": "string",
+                    "enum": [
+                      "America/Noronha",
+                      "America/Belem",
+                      "America/Fortaleza",
+                      "America/Recife",
+                      "America/Araguaina",
+                      "America/Maceio",
+                      "America/Bahia",
+                      "America/Sao_Paulo",
+                      "America/Campo_Grande",
+                      "America/Cuiaba",
+                      "America/Santarem",
+                      "America/Porto_Velho",
+                      "America/Boa_Vista",
+                      "America/Manaus",
+                      "America/Eirunepe",
+                      "America/Rio_Branco"
+                    ],
+                    "description": "Fuso horário IANA da oficina; só fusos do Brasil. Não pode ser null.",
+                    "example": "America/Manaus"
                   }
                 }
               }
@@ -821,6 +867,28 @@
                       "type": "integer",
                       "description": "Quantos carros a oficina atende ao mesmo tempo."
                     },
+                    "fusoHorario": {
+                      "type": "string",
+                      "enum": [
+                        "America/Noronha",
+                        "America/Belem",
+                        "America/Fortaleza",
+                        "America/Recife",
+                        "America/Araguaina",
+                        "America/Maceio",
+                        "America/Bahia",
+                        "America/Sao_Paulo",
+                        "America/Campo_Grande",
+                        "America/Cuiaba",
+                        "America/Santarem",
+                        "America/Porto_Velho",
+                        "America/Boa_Vista",
+                        "America/Manaus",
+                        "America/Eirunepe",
+                        "America/Rio_Branco"
+                      ],
+                      "description": "Fuso horário IANA da oficina (padrão America/Sao_Paulo). O horário de funcionamento é lido nesse fuso."
+                    },
                     "botAtivo": {
                       "type": "boolean",
                       "description": "Se o bot está respondendo os clientes."
@@ -837,13 +905,14 @@
                   "endereco": "Rua das Flores, 120 - Centro",
                   "formasPagamento": "Pix, cartão e dinheiro",
                   "capacidadeAtendimentosSimultaneos": 2,
+                  "fusoHorario": "America/Sao_Paulo",
                   "botAtivo": true
                 }
               }
             }
           },
           "400": {
-            "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos ou capacidade fora de 1 a 20. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20 ou fuso que não é do Brasil. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
             "content": {
               "application/json": {
                 "schema": {
@@ -870,7 +939,7 @@
                       "description": "Detalhe do erro de validação do Fastify (em inglês)."
                     }
                   },
-                  "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos ou capacidade fora de 1 a 20. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                  "description": "Dados inválidos. Campo não permitido, corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20 ou fuso que não é do Brasil. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
                 },
                 "example": {
                   "statusCode": 400,
