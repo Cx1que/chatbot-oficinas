@@ -46,7 +46,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 - [x] Horário de funcionamento e intervalos (#29)
 - [x] Capacidade de atendimentos simultâneos (#30)
 - [ ] Visão de agenda por dia e semana (#31)
-- [ ] Bloquear dias e horários (#32)
+- [x] Bloquear dias e horários (#32)
 - [ ] Cadastro automático de clientes a partir do WhatsApp (#33)
 - [ ] Configurações: dados da oficina, mensagens padrão e pausar bot (#34)
 - [ ] Conectar o número de WhatsApp (Embedded Signup) (#35)
