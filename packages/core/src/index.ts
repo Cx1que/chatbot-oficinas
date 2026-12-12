@@ -21,7 +21,7 @@ export {
   type DadosDaOficina,
   type NichoOficina,
 } from './oficina/dados-da-oficina.ts';
-export { ErroDeConflito } from './erros.ts';
+export { ErroDeConflito, ErroDeValidacao } from './erros.ts';
 export {
   atualizarServico,
   criarServico,

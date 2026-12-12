@@ -1,6 +1,5 @@
 export {
   criarUsuario,
-  ErroDeValidacao,
   TAMANHO_MINIMO_DA_SENHA,
   validarDadosDoNovoUsuario,
   type DadosDoNovoUsuario,

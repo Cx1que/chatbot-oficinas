@@ -1,5 +1,5 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
-import { ErroDeValidacao } from '../autenticacao/criar-usuario.ts';
+import { ErroDeValidacao } from '../erros.ts';
 
 // Isolamento por oficina: toda função tem a assinatura (pool, oficinaId, ...) e filtra pelo oficinaId no SQL.
 // Os campos de conexão com o WhatsApp não saem daqui.
