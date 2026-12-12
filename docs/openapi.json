@@ -2245,6 +2245,1008 @@
           }
         }
       }
+    },
+    "/pneus": {
+      "get": {
+        "summary": "Pneus do estoque da oficina, com busca por medida",
+        "tags": [
+          "Pneus"
+        ],
+        "description": "Dono e mecânico. Só os pneus da oficina do usuário, inclusive os com quantidade 0. largura, perfil e aro são opcionais e se combinam (busca exata em cada um informado). Ordem: largura, perfil, aro e marca.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "example": 175,
+            "in": "query",
+            "name": "largura",
+            "required": false,
+            "description": "Busca exata pela largura."
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "example": 65,
+            "in": "query",
+            "name": "perfil",
+            "required": false,
+            "description": "Busca exata pelo perfil."
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "example": 14,
+            "in": "query",
+            "name": "aro",
+            "required": false,
+            "description": "Busca exata pelo aro."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "Pneu do estoque da oficina.",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "UUID do pneu."
+                      },
+                      "largura": {
+                        "type": "integer",
+                        "description": "Largura em milímetros (175 em 175/65 R14)."
+                      },
+                      "perfil": {
+                        "type": "integer",
+                        "description": "Altura do flanco em % da largura (65 em 175/65 R14)."
+                      },
+                      "aro": {
+                        "type": "integer",
+                        "description": "Diâmetro da roda em polegadas (14 em 175/65 R14)."
+                      },
+                      "medida": {
+                        "type": "string",
+                        "description": "Medida formatada, ex.: \"175/65 R14\"."
+                      },
+                      "marca": {
+                        "type": "string",
+                        "description": "null quando o pneu não tem marca informada.",
+                        "nullable": true
+                      },
+                      "precoCentavos": {
+                        "type": "integer",
+                        "description": "Preço por unidade, em centavos (35000 = R$ 350,00)."
+                      },
+                      "quantidade": {
+                        "type": "integer",
+                        "description": "Unidades em estoque; 0 também aparece na lista."
+                      },
+                      "atualizadoEm": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Última alteração."
+                      }
+                    },
+                    "example": {
+                      "id": "3f2e1d0c-9b8a-4c7d-8e6f-5a4b3c2d1e0f",
+                      "largura": 175,
+                      "perfil": 65,
+                      "aro": 14,
+                      "medida": "175/65 R14",
+                      "marca": "Pirelli",
+                      "precoCentavos": 35000,
+                      "quantidade": 4,
+                      "atualizadoEm": "2026-12-12T13:45:00.000Z"
+                    }
+                  }
+                },
+                "example": [
+                  {
+                    "id": "3f2e1d0c-9b8a-4c7d-8e6f-5a4b3c2d1e0f",
+                    "largura": 175,
+                    "perfil": 65,
+                    "aro": 14,
+                    "medida": "175/65 R14",
+                    "marca": "Pirelli",
+                    "precoCentavos": 35000,
+                    "quantidade": 4,
+                    "atualizadoEm": "2026-12-12T13:45:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. largura, perfil ou aro que não é inteiro. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. largura, perfil ou aro que não é inteiro. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Cadastra um pneu no estoque",
+        "tags": [
+          "Pneus"
+        ],
+        "description": "Só o dono. largura, perfil, aro e precoCentavos são obrigatórios; quantidade começa em 0 se não vier. Regras: largura de 70 a 400, perfil de 20 a 100 e aro de 10 a 26 (inteiros); marca opcional, até 30 caracteres (vazia vira null); precoCentavos é o preço por unidade, em centavos (inteiro ≥ 0); quantidade inteira ≥ 0. A mesma medida e marca existe uma vez por oficina (marca sem diferenciar maiúsculas; sem marca conta como uma marca). oficinaId, id ou qualquer outro campo no corpo responde 400.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "largura",
+                  "perfil",
+                  "aro",
+                  "precoCentavos"
+                ],
+                "properties": {
+                  "largura": {
+                    "type": "integer",
+                    "description": "Largura, de 70 a 400.",
+                    "example": 175
+                  },
+                  "perfil": {
+                    "type": "integer",
+                    "description": "Perfil, de 20 a 100.",
+                    "example": 65
+                  },
+                  "aro": {
+                    "type": "integer",
+                    "description": "Aro, de 10 a 26.",
+                    "example": 14
+                  },
+                  "marca": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Até 30 caracteres (o core confere); null ou vazia: sem marca.",
+                    "nullable": true,
+                    "example": "Pirelli"
+                  },
+                  "precoCentavos": {
+                    "type": "integer",
+                    "description": "Preço por unidade, em centavos (35000 = R$ 350,00); inteiro ≥ 0.",
+                    "example": 35000
+                  },
+                  "quantidade": {
+                    "type": "integer",
+                    "description": "Unidades em estoque; inteiro ≥ 0.",
+                    "example": 4
+                  }
+                }
+              },
+              "examples": {
+                "example1": {
+                  "value": {
+                    "largura": 175,
+                    "perfil": 65,
+                    "aro": 14,
+                    "marca": "Pirelli",
+                    "precoCentavos": 35000,
+                    "quantidade": 4
+                  }
+                },
+                "example2": {
+                  "value": {
+                    "largura": 205,
+                    "perfil": 55,
+                    "aro": 16,
+                    "precoCentavos": 52000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Pneu cadastrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Pneu cadastrado.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "UUID do pneu."
+                    },
+                    "largura": {
+                      "type": "integer",
+                      "description": "Largura em milímetros (175 em 175/65 R14)."
+                    },
+                    "perfil": {
+                      "type": "integer",
+                      "description": "Altura do flanco em % da largura (65 em 175/65 R14)."
+                    },
+                    "aro": {
+                      "type": "integer",
+                      "description": "Diâmetro da roda em polegadas (14 em 175/65 R14)."
+                    },
+                    "medida": {
+                      "type": "string",
+                      "description": "Medida formatada, ex.: \"175/65 R14\"."
+                    },
+                    "marca": {
+                      "type": "string",
+                      "description": "null quando o pneu não tem marca informada.",
+                      "nullable": true
+                    },
+                    "precoCentavos": {
+                      "type": "integer",
+                      "description": "Preço por unidade, em centavos (35000 = R$ 350,00)."
+                    },
+                    "quantidade": {
+                      "type": "integer",
+                      "description": "Unidades em estoque; 0 também aparece na lista."
+                    },
+                    "atualizadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Última alteração."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "3f2e1d0c-9b8a-4c7d-8e6f-5a4b3c2d1e0f",
+                  "largura": 175,
+                  "perfil": 65,
+                  "aro": 14,
+                  "medida": "175/65 R14",
+                  "marca": "Pirelli",
+                  "precoCentavos": 35000,
+                  "quantidade": 4,
+                  "atualizadoEm": "2026-12-12T13:45:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. Campo obrigatório ausente, fora da faixa ou não permitido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. Campo obrigatório ausente, fora da faixa ou não permitido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe um pneu com a mesma medida e marca nesta oficina.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Já existe um pneu com a mesma medida e marca nesta oficina."
+                },
+                "example": {
+                  "mensagem": "Já existe o pneu 175/65 R14 da marca \"Pirelli\" nesta oficina"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pneus/{id}": {
+      "patch": {
+        "summary": "Altera um pneu do estoque (preço, quantidade, medida ou marca)",
+        "tags": [
+          "Pneus"
+        ],
+        "description": "Só o dono. Campo ausente não muda; atualizadoEm passa a ser o momento da alteração. Regras: largura de 70 a 400, perfil de 20 a 100 e aro de 10 a 26 (inteiros); marca opcional, até 30 caracteres (vazia vira null); precoCentavos é o preço por unidade, em centavos (inteiro ≥ 0); quantidade inteira ≥ 0. A mesma medida e marca existe uma vez por oficina (marca sem diferenciar maiúsculas; sem marca conta como uma marca). Outra oficina, inexistente ou id inválido: 404.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "largura": {
+                    "type": "integer",
+                    "description": "Largura, de 70 a 400.",
+                    "example": 175
+                  },
+                  "perfil": {
+                    "type": "integer",
+                    "description": "Perfil, de 20 a 100.",
+                    "example": 65
+                  },
+                  "aro": {
+                    "type": "integer",
+                    "description": "Aro, de 10 a 26.",
+                    "example": 14
+                  },
+                  "marca": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Até 30 caracteres (o core confere); null ou vazia: sem marca.",
+                    "nullable": true,
+                    "example": "Pirelli"
+                  },
+                  "precoCentavos": {
+                    "type": "integer",
+                    "description": "Preço por unidade, em centavos (35000 = R$ 350,00); inteiro ≥ 0.",
+                    "example": 35000
+                  },
+                  "quantidade": {
+                    "type": "integer",
+                    "description": "Unidades em estoque; inteiro ≥ 0.",
+                    "example": 4
+                  }
+                }
+              },
+              "examples": {
+                "example1": {
+                  "value": {
+                    "quantidade": 8
+                  }
+                },
+                "example2": {
+                  "value": {
+                    "precoCentavos": 33000
+                  }
+                },
+                "example3": {
+                  "value": {
+                    "marca": null
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "UUID do registro. Um valor que não é UUID responde 404, igual a um id inexistente."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pneu atualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Pneu atualizado.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "UUID do pneu."
+                    },
+                    "largura": {
+                      "type": "integer",
+                      "description": "Largura em milímetros (175 em 175/65 R14)."
+                    },
+                    "perfil": {
+                      "type": "integer",
+                      "description": "Altura do flanco em % da largura (65 em 175/65 R14)."
+                    },
+                    "aro": {
+                      "type": "integer",
+                      "description": "Diâmetro da roda em polegadas (14 em 175/65 R14)."
+                    },
+                    "medida": {
+                      "type": "string",
+                      "description": "Medida formatada, ex.: \"175/65 R14\"."
+                    },
+                    "marca": {
+                      "type": "string",
+                      "description": "null quando o pneu não tem marca informada.",
+                      "nullable": true
+                    },
+                    "precoCentavos": {
+                      "type": "integer",
+                      "description": "Preço por unidade, em centavos (35000 = R$ 350,00)."
+                    },
+                    "quantidade": {
+                      "type": "integer",
+                      "description": "Unidades em estoque; 0 também aparece na lista."
+                    },
+                    "atualizadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Última alteração."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "3f2e1d0c-9b8a-4c7d-8e6f-5a4b3c2d1e0f",
+                  "largura": 175,
+                  "perfil": 65,
+                  "aro": 14,
+                  "medida": "175/65 R14",
+                  "marca": "Pirelli",
+                  "precoCentavos": 35000,
+                  "quantidade": 4,
+                  "atualizadoEm": "2026-12-12T13:45:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. Corpo vazio, campo fora da faixa ou não permitido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. Corpo vazio, campo fora da faixa ou não permitido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos."
+                },
+                "example": {
+                  "mensagem": "Não encontrado"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe um pneu com a mesma medida e marca nesta oficina.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Já existe um pneu com a mesma medida e marca nesta oficina."
+                },
+                "example": {
+                  "mensagem": "Já existe o pneu 175/65 R14 da marca \"Pirelli\" nesta oficina"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Exclui um pneu do estoque",
+        "tags": [
+          "Pneus"
+        ],
+        "description": "Só o dono. Exclui de verdade (nada no sistema aponta para o pneu). Outra oficina, inexistente ou id inválido: 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "UUID do registro. Um valor que não é UUID responde 404, igual a um id inexistente."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Pneu excluído."
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos."
+                },
+                "example": {
+                  "mensagem": "Não encontrado"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -2263,6 +3265,10 @@
     {
       "name": "Serviços",
       "description": "Catálogo padrão por nicho e serviços da oficina, com preço e duração."
+    },
+    {
+      "name": "Pneus",
+      "description": "Estoque de pneus por medida (largura/perfil aro), com preço por unidade e quantidade."
     },
     {
       "name": "Webhook do WhatsApp",

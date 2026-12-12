@@ -72,8 +72,10 @@ Legenda: ✅ feito · 🔲 planejado
 
 | | Fase | Endpoint | Issue | Resumo |
 |---|---|---|---|---|
-| 🔲 | MVP | `GET /pneus?largura=&perfil=&aro=` | #28 | Busca por medida. |
-| 🔲 | MVP | `POST \| PATCH \| DELETE /pneus/:id` | #28 | Cadastro e ajuste de preço e quantidade. |
+| ✅ | MVP | `GET /pneus?largura=&perfil=&aro=` | #28 | Pneus do estoque, com busca exata por largura, perfil e aro (combináveis). |
+| ✅ | MVP | `POST /pneus` | #28 | Cadastra um pneu (medida, marca, preço por unidade e quantidade). |
+| ✅ | MVP | `PATCH /pneus/:id` | #28 | Altera preço, quantidade, medida ou marca. |
+| ✅ | MVP | `DELETE /pneus/:id` | #28 | Exclui o pneu do estoque. |
 
 ## 8. Clientes e veículos
 

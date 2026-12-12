@@ -229,6 +229,9 @@ CREATE INDEX idx_agendamento_oficina_inicio  ON agendamento (oficina_id, inicio)
 CREATE INDEX idx_agendamento_oficina_status  ON agendamento (oficina_id, status);
 CREATE INDEX idx_servico_oficina_ativo       ON servico (oficina_id) WHERE ativo;
 CREATE INDEX idx_pneu_medida                 ON pneu_estoque (oficina_id, largura, perfil, aro);
+-- Acrescentado na issue #28 (migração pneu-medida-marca-unica): mesma medida e marca
+-- uma vez por oficina; marca sem diferenciar maiúsculas e marca nula conta como uma marca.
+CREATE UNIQUE INDEX idx_pneu_medida_marca_unica ON pneu_estoque (oficina_id, largura, perfil, aro, COALESCE(lower(marca), ''));
 CREATE INDEX idx_veiculo_cliente             ON veiculo (cliente_id);
 CREATE INDEX idx_conversa_oficina_cliente    ON conversa (oficina_id, cliente_id);
 CREATE INDEX idx_mensagem_conversa_data      ON mensagem (conversa_id, criado_em);

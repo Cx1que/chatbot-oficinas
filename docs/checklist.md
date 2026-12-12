@@ -42,7 +42,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 - [ ] Editar serviço: ativar, preço e duração (#25)
 - [ ] Tipo de preço: fixo, a partir de, sob avaliação (#26)
 - [ ] Criar serviço próprio (#27)
-- [ ] Cadastro de pneus por medida (#28)
+- [x] Cadastro de pneus por medida (#28)
 - [ ] Horário de funcionamento e intervalos (#29)
 - [ ] Capacidade de atendimentos simultâneos (#30)
 - [ ] Visão de agenda por dia e semana (#31)
