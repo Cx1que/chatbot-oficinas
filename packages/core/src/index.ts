@@ -77,6 +77,7 @@ export {
   type FaixaDeHorario,
   type SemanaDeFuncionamento,
 } from './agenda/horarios-funcionamento.ts';
+export { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina, type DataEHorarioDaOficina } from './agenda/fuso-horario.ts';
 export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,
