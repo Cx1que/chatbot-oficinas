@@ -26,7 +26,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 - [x] Consulta de pneu por medida (#12)
 - [ ] Agendamento pelo bot (#13)
 - [ ] Coleta de dados do veículo e do problema, com fotos (#14)
-- [ ] Informações da oficina (#15)
+- [x] Informações da oficina (#15)
 - [ ] Passar a conversa para o humano, com o bot pausado (#16)
 - [ ] Resposta fora do horário de funcionamento (#17)
 - [ ] Debounce e controle de mensagens (#18)
