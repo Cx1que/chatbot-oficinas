@@ -13,6 +13,19 @@ import {
   TEXTO_SERVICO_INDISPONIVEL,
   type ServicoParaOBot,
 } from './fluxo-precos.ts';
+import {
+  ETAPA_AGUARDANDO_MEDIDA_DO_PNEU,
+  ETAPA_RESULTADO_DO_PNEU,
+  ID_OUTRA_MEDIDA,
+  interpretarMedidaDoPneu,
+  mesmaMedida,
+  montarMedidaNaoEntendida,
+  montarPedidoDaMedida,
+  montarResultadoDoPneu,
+  TEXTO_SEM_PNEUS_CADASTRADOS,
+  type MedidaDoPneu,
+  type PneusDaMedidaPedida,
+} from './fluxo-pneus.ts';
 
 // Lógica do bot (issue #10): função PURA, sem banco e sem fila. Recebe a mensagem do cliente,
 // o estado da conversa e os dados da oficina, e devolve a resposta e o novo estado da conversa.
@@ -71,6 +84,11 @@ export interface OficinaParaOBot {
   temPneusCadastrados: boolean;
   /** Serviços ativos da oficina, ordenados por nome (#11). */
   servicosAtivos: ServicoParaOBot[];
+  /**
+   * Pneus (inclusive zerados) da medida digitada na mensagem (#12). Só vem preenchido quando
+   * o texto tem uma medida (interpretarMedidaDoPneu) e a oficina tem pneus cadastrados.
+   */
+  pneusDaMedidaPedida: PneusDaMedidaPedida | null;
 }
 
 export interface EntradaDoBot {
@@ -88,8 +106,10 @@ export interface RespostaDoBot {
 export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
   const { mensagem, conversa, oficina } = entrada;
 
-  // Clique numa opção ("menu:*", "servico:*", "servicos:pagina:*", "agendar:servico:*") vale
-  // em qualquer etapa, inclusive numa lista antiga.
+  // Ordem: cliques → saudações → medida de pneu → etapa de pedido da medida → primeira
+  // mensagem → "não entendi".
+  // Clique numa opção ("menu:*", "servico:*", "servicos:pagina:*", "agendar:servico:*",
+  // "pneus:outra") vale em qualquer etapa, inclusive numa lista antiga.
   const idDaOpcao = mensagem.idDaOpcaoEscolhida;
   if (idDaOpcao?.startsWith(PREFIXO_DAS_OPCOES_DO_MENU)) {
     const respostaDaOpcao = responderOpcaoDoMenu(idDaOpcao, oficina);
@@ -107,8 +127,32 @@ export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
     // #13 substitui: agendamento do serviço escolhido, usando o servicoId que vem depois do prefixo.
     return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
   }
+  if (idDaOpcao === ID_OUTRA_MEDIDA) {
+    return pedirMedidaDoPneu(oficina);
+  }
 
-  if (conversa.etapaAtual === null || ehSaudacaoQueReabreOMenu(mensagem)) {
+  if (ehSaudacaoQueReabreOMenu(mensagem)) {
+    return mostrarMenu(boasVindasDaOficina(oficina), oficina);
+  }
+
+  // Medida digitada em qualquer etapa, desde que a oficina tenha pneus cadastrados.
+  const medidaDigitada = idDaOpcao === null && mensagem.conteudoTexto !== null ? interpretarMedidaDoPneu(mensagem.conteudoTexto) : null;
+  if (medidaDigitada !== null && oficina.temPneusCadastrados) {
+    return mostrarResultadoDoPneu(oficina, medidaDigitada);
+  }
+
+  if (conversa.etapaAtual === ETAPA_AGUARDANDO_MEDIDA_DO_PNEU && idDaOpcao === null) {
+    if (!oficina.temPneusCadastrados) {
+      return mostrarMenu(TEXTO_SEM_PNEUS_CADASTRADOS, oficina);
+    }
+    return {
+      conteudo: montarMedidaNaoEntendida({ atendente: IDS_DO_MENU.atendente, menu: IDS_DO_MENU.inicio }),
+      novaEtapa: ETAPA_AGUARDANDO_MEDIDA_DO_PNEU,
+      novoContexto: {},
+    };
+  }
+
+  if (conversa.etapaAtual === null) {
     return mostrarMenu(boasVindasDaOficina(oficina), oficina);
   }
 
@@ -126,8 +170,7 @@ function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot): Resp
       // #13 substitui: agendamento.
       return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
     case IDS_DO_MENU.pneus:
-      // #12 substitui: consulta de pneus.
-      return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
+      return pedirMedidaDoPneu(oficina);
     case IDS_DO_MENU.informacoes:
       // #15 substitui: endereço e horário.
       return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
@@ -163,6 +206,27 @@ function mostrarDetalheDoServico(oficina: OficinaParaOBot, servicoId: string): R
     conteudo: montarDetalheDoServico(servico, { verServicos: IDS_DO_MENU.precos, menu: IDS_DO_MENU.inicio }),
     novaEtapa: ETAPA_DETALHE_DO_SERVICO,
     novoContexto: { servicoId: servico.id },
+  };
+}
+
+/** "Consultar pneu" ou "Outra medida"; sem pneus cadastrados (lista antiga), o aviso com o menu. */
+function pedirMedidaDoPneu(oficina: OficinaParaOBot): RespostaDoBot {
+  if (!oficina.temPneusCadastrados) {
+    return mostrarMenu(TEXTO_SEM_PNEUS_CADASTRADOS, oficina);
+  }
+  return { conteudo: montarPedidoDaMedida(IDS_DO_MENU.inicio), novaEtapa: ETAPA_AGUARDANDO_MEDIDA_DO_PNEU, novoContexto: {} };
+}
+
+function mostrarResultadoDoPneu(oficina: OficinaParaOBot, medidaDigitada: MedidaDoPneu): RespostaDoBot {
+  const pneusDaMedida = oficina.pneusDaMedidaPedida;
+  if (pneusDaMedida === null || !mesmaMedida(pneusDaMedida.medida, medidaDigitada)) {
+    // carregarDadosParaOBot carrega os pneus da medida do mesmo texto; sem eles, os dados vieram incompletos.
+    throw new Error('Os pneus da medida digitada não foram carregados (oficina.pneusDaMedidaPedida)');
+  }
+  return {
+    conteudo: montarResultadoDoPneu(pneusDaMedida, { atendente: IDS_DO_MENU.atendente, menu: IDS_DO_MENU.inicio }),
+    novaEtapa: ETAPA_RESULTADO_DO_PNEU,
+    novoContexto: { ...medidaDigitada },
   };
 }
 

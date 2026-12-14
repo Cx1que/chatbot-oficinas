@@ -23,7 +23,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 
 - [x] Menu inicial com botões (#10)
 - [x] Listagem de serviços e preços (#11)
-- [ ] Consulta de pneu por medida (#12)
+- [x] Consulta de pneu por medida (#12)
 - [ ] Agendamento pelo bot (#13)
 - [ ] Coleta de dados do veículo e do problema, com fotos (#14)
 - [ ] Informações da oficina (#15)

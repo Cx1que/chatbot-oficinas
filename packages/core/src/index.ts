@@ -141,3 +141,16 @@ export {
   TEXTO_SERVICO_INDISPONIVEL,
   type ServicoParaOBot,
 } from './bot/fluxo-precos.ts';
+export {
+  ETAPA_AGUARDANDO_MEDIDA_DO_PNEU,
+  ETAPA_RESULTADO_DO_PNEU,
+  ID_OUTRA_MEDIDA,
+  interpretarMedidaDoPneu,
+  MAXIMO_DE_PNEUS_NA_RESPOSTA,
+  TEXTO_MEDIDA_NAO_ENTENDIDA,
+  TEXTO_PEDIDO_DA_MEDIDA,
+  TEXTO_SEM_PNEUS_CADASTRADOS,
+  type MedidaDoPneu,
+  type PneuParaOBot,
+  type PneusDaMedidaPedida,
+} from './bot/fluxo-pneus.ts';
