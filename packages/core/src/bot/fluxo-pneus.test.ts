@@ -24,6 +24,9 @@ import {
   type RespostaDoBot,
 } from './responder-mensagem-do-bot.ts';
 
+/** Oficina sem endereço, formas de pagamento nem horário cadastrados (#15). */
+const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDeHoje: [] };
+
 /** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 
@@ -47,6 +50,7 @@ function oficinaComPneus(texto: string | null, pneusDaMedida: PneuParaOBot[], se
     temPneusCadastrados: true,
     servicosAtivos,
     pneusDaMedidaPedida: medida === null ? null : { medida, pneus: pneusDaMedida },
+    informacoes: INFORMACOES_SEM_CADASTRO,
   };
 }
 
@@ -56,6 +60,7 @@ const OFICINA_SEM_PNEUS: OficinaParaOBot = {
   temPneusCadastrados: false,
   servicosAtivos: [],
   pneusDaMedidaPedida: null,
+  informacoes: INFORMACOES_SEM_CADASTRO,
 };
 
 function texto(conteudoTexto: string): MensagemParaOBot {

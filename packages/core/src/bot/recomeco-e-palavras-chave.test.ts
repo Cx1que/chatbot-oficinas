@@ -16,6 +16,9 @@ import {
   type RespostaDoBot,
 } from './responder-mensagem-do-bot.ts';
 
+/** Oficina sem endereço, formas de pagamento nem horário cadastrados (#15). */
+const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDeHoje: [] };
+
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 const UM_MINUTO = 60 * 1000;
 const DOZE_HORAS = INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS * 60 * UM_MINUTO;
@@ -42,6 +45,7 @@ function oficinaPara(mensagem: MensagemParaOBot, temPneusCadastrados = true): Of
     temPneusCadastrados,
     servicosAtivos: [SERVICO],
     pneusDaMedidaPedida: medida === null ? null : { medida, pneus: [{ marca: 'Pirelli', precoCentavos: 35000, quantidade: 4 }] },
+    informacoes: INFORMACOES_SEM_CADASTRO,
   };
 }
 
@@ -162,10 +166,10 @@ describe('bot: recomeço, saudações e palavras-chave (#97)', () => {
       }
     });
 
-    it('preços abre a lista (#11); pneus pede a medida (#12); as outras seguem o placeholder', () => {
+    it('preços abre a lista (#11); pneus pede a medida (#12); as que ainda não têm fluxo seguem o placeholder', () => {
       assert.equal(corpo(responder(texto('tabela'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_DA_LISTA_DE_SERVICOS);
       assert.equal(corpo(responder(texto('pneu'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_PEDIDO_DA_MEDIDA);
-      assert.equal(corpo(responder(texto('pix'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_DA_OPCAO_EM_CONSTRUCAO);
+      assert.equal(corpo(responder(texto('marcar'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_DA_OPCAO_EM_CONSTRUCAO);
     });
 
     it('"pneu" numa oficina sem pneus não leva a pneus: "não entendi"', () => {

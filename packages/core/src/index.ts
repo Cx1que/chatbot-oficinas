@@ -166,3 +166,13 @@ export {
   SAUDACOES_QUE_REABREM_O_MENU,
   type OpcaoDoMenuPorPalavraChave,
 } from './bot/entender-texto.ts';
+export {
+  agruparHorarioDaSemana,
+  descreverSituacaoDeHoje,
+  ETAPA_INFORMACOES,
+  montarInformacoesDaOficina,
+  montarLinkDoMapa,
+  TEXTO_SEM_INFORMACOES,
+  type InformacoesDaOficina,
+  type PeriodoBloqueado,
+} from './bot/fluxo-informacoes.ts';

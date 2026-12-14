@@ -14,10 +14,13 @@ import {
   type OficinaParaOBot,
 } from './responder-mensagem-do-bot.ts';
 
+/** Oficina sem endereço, formas de pagamento nem horário cadastrados (#15). */
+const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDeHoje: [] };
+
 /** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 
-const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null };
+const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
 const OFICINA_COM_PNEUS: OficinaParaOBot = { ...OFICINA_SEM_PNEUS, temPneusCadastrados: true };
 const CONVERSA_NOVA: ConversaParaOBot = { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
 const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
@@ -89,8 +92,8 @@ describe('bot: menu inicial (#10)', () => {
   });
 
   it('cada opção "menu:*" ainda sem fluxo responde o texto de construção com o menu, na etapa "menu"', () => {
-    // menu:precos ganhou o fluxo na #11 (fluxo-precos.test.ts) e menu:pneus na #12 (fluxo-pneus.test.ts).
-    for (const idDaOpcao of IDS_DO_MENU_COM_PNEUS.filter((id) => id !== IDS_DO_MENU.precos && id !== IDS_DO_MENU.pneus)) {
+    // menu:precos ganhou o fluxo na #11, menu:pneus na #12 e menu:informacoes na #15 (fluxo-*.test.ts).
+    for (const idDaOpcao of IDS_DO_MENU_COM_PNEUS.filter((id) => id !== IDS_DO_MENU.precos && id !== IDS_DO_MENU.pneus && id !== IDS_DO_MENU.informacoes)) {
       const resposta = responderMensagemDoBot({ mensagem: cliqueNaLista(idDaOpcao), conversa: CONVERSA_NO_MENU, oficina: OFICINA_COM_PNEUS });
       const lista = exigirLista(resposta.conteudo);
       assert.equal(lista.corpo, 'Essa opção ainda está em construção. Escolha outra:', `opção: ${idDaOpcao}`);
