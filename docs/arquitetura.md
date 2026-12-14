@@ -264,6 +264,7 @@ A estrutura que os fluxos do bot (#11, #12, #13, #15, #16, #17, #18) vão usar.
 - **Sem aviso nas informações (#15):** elas já mostram a situação de hoje.
 - **Uma vez a cada 12h por conversa** (`INTERVALO_PARA_REPETIR_O_AVISO_FORA_DO_HORARIO_EM_HORAS`): o aviso entra se `conversa.aviso_fora_do_horario_em` é null ou foi há mais de 12h da mensagem atual. A função do bot continua pura: recebe esse instante e devolve `avisoForaDoHorarioDado`; o worker grava `aviso_fora_do_horario_em = recebidaEm` junto com a etapa (`gravarEtapaDaConversa`), depois de enfileirar, só quando o aviso foi dado. A gravação usa `GREATEST`, para não voltar no tempo com uma mensagem fora de ordem.
 - **Limites do WhatsApp:** se com o aviso a resposta passar do limite do seu tipo (corpo com botões 1024, corpo da lista 4096, texto 4096), ela vai sem o aviso e ele não é marcado como dado: vai na próxima resposta em que couber.
+- **Ligar ou desligar por oficina:** `oficina.aviso_fora_do_horario_ativo` (padrão true), alterado pelo dono no `PATCH /oficina` (`avisoForaDoHorarioAtivo`). Desligado, o aviso nunca entra e `aviso_fora_do_horario_em` não é gravado: o bot responde fora do horário como no horário. Para oficinas que preferem não avisar, por exemplo porque alguém responde à noite.
 - **Bot pausado** (#34) continua antes de tudo: não responde e não grava o aviso.
 
 ## Canal de mensagens trocável e simulador
