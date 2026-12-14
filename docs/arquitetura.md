@@ -20,12 +20,13 @@ O cliente final (motorista) **não tem login**: a "tela" dele é o próprio What
 - **Testes:** `node:test`, embutido no Node (`pnpm testar`). Os testes de integração usam o Postgres e o Redis do docker-compose e são pulados quando `DATABASE_URL`/`REDIS_URL` não existem.
 - **Banco:** PostgreSQL. Os dados são relacionais (oficina → cliente → veículo → agendamento).
 - **Migrações:** node-pg-migrate com arquivos `.sql` puros em `packages/banco/migrations` (seções `-- Up Migration` e `-- Down Migration`). SQL puro mantém o schema legível e igual ao `docs/banco/modelo_inicial_banco.sql`, sem prender o projeto a um ORM. A migração inicial cobre só o MVP: a tabela `orcamento` (V2) entra numa migração própria, depois de decidido se a OS é separada do card.
+- **Migração aplicada não muda:** uma migração que já rodou em algum banco (de qualquer pessoa) nunca é editada nem renomeada; o node-pg-migrate guarda o nome de cada migração aplicada, e mudar o arquivo deixa os bancos diferentes entre si ou quebra o `banco:migrar`. Para mudar o banco, cria-se uma migração nova.
 - **Fila, debounce e locks:** Redis + BullMQ.
 - **Arquivos** (fotos, áudios, PDFs, logos): storage de objetos compatível com S3 (SeaweedFS no ambiente local). O banco guarda só a URL. O MinIO era a escolha original, mas deixou de publicar imagens Docker da versão comunitária; o SeaweedFS (Apache 2.0) entrou no lugar. Como o código fala só a API S3, trocar o storage não muda o código.
 - **Painel:** React (PWA).
 - **Monorepo:** pnpm workspaces.
 
-## Estrutura do repositório (planejada)
+## Estrutura do repositório
 
 ```
 apps/
@@ -143,6 +144,10 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 - **Por que no corpo não:** o corpo é JSON e já traz os tipos. Sem conversão, a API aceita exatamente o contrato documentado no OpenAPI. As regras ficam iguais às do bot, que chama o core direto, sem essa conversão. E o erro do painel (ex.: preço mandado como texto) aparece cedo, com 400, em vez de passar convertido.
 - **Por que na query e na URL sim:** ali tudo chega como texto (`?aro=14`, `?ativo=true`, `?todos=true`), e a conversão é o que permite declarar esses campos como inteiro ou booleano no esquema.
 - **Como:** `apps/api/src/app.ts` passa ao Fastify um construtor de validadores (`schemaController.compilersFactory.buildValidator`) que usa o mesmo `@fastify/ajv-compiler` do Fastify, com as mesmas opções, e só desliga `coerceTypes` quando a parte validada é o corpo. O formato do erro de validação não muda (`{ statusCode, code: "FST_ERR_VALIDATION", error, message }`), e o webhook, sem esquema de corpo, também não.
+
+## Configurações por oficina
+
+Quando oficinas querem comportamentos diferentes, a diferença vira **configuração da oficina** (uma coluna em `oficina`, no `GET`/`PATCH /oficina`), com um **padrão sensato** para quem não mexe. O código é um só para todas as oficinas: nunca há ramificação ou versão por cliente. Cada configuração nova é mais uma coisa para o dono entender, então ela só entra quando uma oficina real pede. Exemplos: mensagens padrão (#34), pausa do bot (#34) e aviso de fora do horário (#17).
 
 ## Catálogo de serviços (issues #24 a #27)
 

@@ -10,6 +10,8 @@ Produto vendido por mensalidade para várias oficinas (multi-tenant). Site insti
 - **Nomes de variáveis descritivos** e condizentes com o contexto. Nada de nomes vagos ou de uma letra só (`p`, `b`, `acc`, `x`).
 - Código e nomes de domínio em **português** (ex.: `oficina`, `agendamento`, `calcularHorariosDisponiveis`).
 - Mudanças vão em branch com PR; não comitar direto no `main`.
+- **Migração já aplicada em algum banco nunca é editada nem renomeada.** Para mudar o banco, crie uma migração nova (`pnpm banco:nova-migracao <nome>`).
+- **Comportamento que varia de uma oficina para outra vira configuração da oficina**, com um padrão sensato e alterada pelo dono (ex.: `avisoForaDoHorarioAtivo`). Nunca código ou ramificação por cliente. Só crie a configuração quando houver um pedido real.
 - Ao tomar uma decisão nova de arquitetura ou produto, atualize este arquivo e `docs/arquitetura.md`.
 
 ## Stack
@@ -31,7 +33,7 @@ Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco
 - **Validação sem conversão de tipos no corpo:** o JSON do corpo precisa vir com os tipos do esquema (`"35000"` num inteiro ou `null` num booleano → 400); a query string e a URL continuam convertendo texto (`?aro=14`). Detalhes em `docs/arquitetura.md`.
 - **Assinatura das funções do core:** `(pool ou conexão do banco, oficinaId quando for dado de oficina, ...demais dados)`.
 - **Camada de serviço compartilhada** (`packages/core`): a API e o bot chamam as mesmas funções. O bot nunca chama os endpoints por HTTP.
-- **Lógica do bot** em `packages/core/src/bot/`: a função pura `responderMensagemDoBot` (mensagem + etapa da conversa + dados da oficina → resposta + nova etapa); o worker só carrega os dados, enfileira e grava a etapa. Menu em lista com ids `menu:*`, que valem em qualquer etapa. Detalhes em `docs/arquitetura.md`.
+- **Lógica do bot** em `packages/core/src/bot/`: a função pura `responderMensagemDoBot` (mensagem + etapa da conversa + dados da oficina → resposta + nova etapa); o worker só carrega os dados (`carregarDadosParaOBot`), enfileira e grava a etapa. Um arquivo por fluxo (`fluxo-precos.ts`, `fluxo-pneus.ts`, `fluxo-informacoes.ts`, `fluxo-fora-do-horario.ts`); saudações e palavras-chave em `entender-texto.ts`, sem LLM. Ids de opção (`menu:*`, `servico:*`...) valem em qualquer etapa. A ordem de decisão e as regras de cada fluxo estão em `docs/arquitetura.md`.
 - **Canal de mensagens trocável:** o bot envia pela interface `CanalDeMensagens` (`packages/whatsapp`), com **um só adaptador HTTP no formato da Cloud API**; a URL (`WHATSAPP_API_URL`) aponta para o **simulador local** (`pnpm simulador:dev`) no desenvolvimento e para a Meta em produção. Envio pela fila `envio-whatsapp`, sem enviar fora da janela de 24h. Detalhes em `docs/arquitetura.md`.
 - **Economia de mensagens:** debounce das mensagens picadas, uma resposta completa por vez, botões e listas, ignorar "ok"/figurinhas, limite de respostas do bot por conversa, bot pausado quando um humano assume.
 - **Dinheiro em centavos** (`INTEGER`). Datas em `TIMESTAMPTZ`.
@@ -41,7 +43,7 @@ Migrações do banco com **node-pg-migrate em arquivos `.sql`** (`packages/banco
 
 Detalhes e justificativas: [`docs/arquitetura.md`](docs/arquitetura.md).
 
-## Estrutura planejada
+## Estrutura do repositório
 
 ```
 apps/api  apps/worker  apps/painel  apps/simulador
@@ -49,9 +51,13 @@ packages/core  packages/banco  packages/whatsapp  packages/configuracao
 docs/  docker-compose.yml  .env.example
 ```
 
+O `apps/painel` (React PWA) ainda não foi iniciado.
+
 ## Situação atual
 
-- Planejamento concluído; o código ainda não começou.
+- **Prontos:** base (#1, #2, #3, #7), simulador e envio (#78), todos os cadastros (serviços #24–#27, pneus #28, horários #29, capacidade #30, bloqueios #32, configurações #34) e os fluxos do bot de menu (#10), preços (#11), pneus (#12), informações (#15) e fora do horário (#17). Melhorias já feitas: #69, #70, #80, #83, #89, #91, #97.
+- **Próximo:** debounce e controle de mensagens (#18); depois agenda e agendamento (#31, #13).
+- **Ainda em "em construção" no bot:** "Agendar" (#13) e "Falar com atendente" (#16).
 - O acesso à WhatsApp Cloud API está pendente (restrição no perfil da Meta do Caíque; o portfólio de testes está no nome de Dandara Carvalho dos Santos). **O desenvolvimento começa sem a Meta, usando o simulador.**
 - Ponto em aberto: o orçamento está no card de agendamento e também na seção de ordens de serviço (V2). Falta decidir se a OS existe separada ou se o card vira a própria OS.
 
@@ -59,13 +65,13 @@ docs/  docker-compose.yml  .env.example
 
 As issues do GitHub seguem o checklist; a numeração **não** é a ordem de desenvolvimento.
 
-1. Estrutura do monorepo, `docker-compose` e migração inicial do banco (#1)
-2. Login (#7), multi-tenant (#3), webhook + fila + idempotência (#2)
-3. Simulador de WhatsApp e envio de mensagens do bot (#78)
-4. Cadastros: serviços (#24–#27), pneus (#28), horários, capacidade e bloqueios (#29, #30, #32), configurações (#34)
-5. Fluxos do bot: menu (#10), preços (#11), pneus (#12), informações (#15), fora do horário (#17), debounce (#18), agendamento (#31, #13), coleta de dados (#14), clientes (#33)
+1. ✅ Estrutura do monorepo, `docker-compose` e migração inicial do banco (#1)
+2. ✅ Login (#7), multi-tenant (#3), webhook + fila + idempotência (#2)
+3. ✅ Simulador de WhatsApp e envio de mensagens do bot (#78)
+4. ✅ Cadastros: serviços (#24–#27), pneus (#28), horários, capacidade e bloqueios (#29, #30, #32), fuso horário (#89), configurações (#34)
+5. Fluxos do bot: ✅ menu (#10), ✅ preços (#11), ✅ pneus (#12), ✅ recomeço, saudações e palavras-chave (#97), ✅ informações (#15), ✅ fora do horário (#17), debounce (#18), agendamento (#31, #13), coleta de dados (#14), clientes (#33)
 6. Painel: atendimento humano (#16, #21–#23) e tela Hoje (#19–#20)
-7. Admin, backups, monitoramento e LGPD (#36–#38, #4–#6) antes da primeira oficina real
+7. Admin, backups, monitoramento e LGPD (#36–#38, #4–#6), recuperação de senha (#8) e limite de tentativas de login (#74) antes da primeira oficina real
 8. Quando a Meta liberar: adaptador da Cloud API e conexão do número (#35)
 
 ## Documentação
