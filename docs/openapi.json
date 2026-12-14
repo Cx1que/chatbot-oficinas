@@ -534,7 +534,7 @@
         "tags": [
           "Oficina"
         ],
-        "description": "Dono e mecânico. A oficina vem do login, nunca da URL. Inclui o fuso horário (fusoHorario), em que o horário de funcionamento é lido, se o bot está ativo (botAtivo) e as mensagens padrão. As mensagens padrão (mensagemBoasVindas, mensagemForaDoHorario e mensagemAtendimentoHumano) são textos personalizados, até 1024 caracteres (emoji conta como um); null ou texto vazio volta ao texto padrão do sistema. super_admin recebe 403.",
+        "description": "Dono e mecânico. A oficina vem do login, nunca da URL. Inclui o fuso horário (fusoHorario), em que o horário de funcionamento é lido, se o bot está ativo (botAtivo), as mensagens padrão e se o aviso de fora do horário está ligado (avisoForaDoHorarioAtivo). As mensagens padrão (mensagemBoasVindas, mensagemForaDoHorario e mensagemAtendimentoHumano) são textos personalizados, até 1024 caracteres (emoji conta como um); null ou texto vazio volta ao texto padrão do sistema. super_admin recebe 403.",
         "security": [
           {
             "cookieDeAcesso": []
@@ -620,6 +620,10 @@
                       "type": "string",
                       "description": "Enviada quando a conversa passa para uma pessoa da oficina. null: texto padrão do sistema.",
                       "nullable": true
+                    },
+                    "avisoForaDoHorarioAtivo": {
+                      "type": "boolean",
+                      "description": "Se o bot avisa, fora do horário de funcionamento, que a oficina está fechada (padrão true). Ligado, o aviso (mensagemForaDoHorario ou o texto padrão) vai no começo da resposta, no máximo uma vez a cada 12h por conversa. Desligado (false), o bot responde fora do horário como no horário, sem aviso."
                     }
                   }
                 },
@@ -637,7 +641,8 @@
                   "botAtivo": true,
                   "mensagemBoasVindas": "Olá! Aqui é a Borracharia da Bia. Como posso ajudar?",
                   "mensagemForaDoHorario": null,
-                  "mensagemAtendimentoHumano": null
+                  "mensagemAtendimentoHumano": null,
+                  "avisoForaDoHorarioAtivo": true
                 }
               }
             }
@@ -753,11 +758,11 @@
         }
       },
       "patch": {
-        "summary": "Altera os dados da oficina: nome, nichos, endereço, pagamento, capacidade, fuso horário e mensagens padrão",
+        "summary": "Altera os dados da oficina: nome, nichos, endereço, pagamento, capacidade, fuso horário, mensagens padrão e aviso de fora do horário",
         "tags": [
           "Oficina"
         ],
-        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20 (null, texto ou fração respondem 400): um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. fusoHorario é o fuso IANA da oficina, um dos fusos do Brasil (padrão America/Sao_Paulo; fora da lista ou null respondem 400): o horário de funcionamento é lido nesse fuso. Mudar o fuso não altera agendamentos e bloqueios já gravados, que são instantes. As mensagens padrão (mensagemBoasVindas, mensagemForaDoHorario e mensagemAtendimentoHumano) são textos personalizados, até 1024 caracteres (emoji conta como um); null ou texto vazio volta ao texto padrão do sistema. Para pausar ou reativar o bot, use o PATCH /oficina/bot: botAtivo aqui responde 400, para não pausar sem querer. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
+        "description": "Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20 (null, texto ou fração respondem 400): um horário fica livre para agendar enquanto os agendamentos que se cruzam com ele forem menos que a capacidade. Diminuir a capacidade não cancela agendamentos já feitos. fusoHorario é o fuso IANA da oficina, um dos fusos do Brasil (padrão America/Sao_Paulo; fora da lista ou null respondem 400): o horário de funcionamento é lido nesse fuso. Mudar o fuso não altera agendamentos e bloqueios já gravados, que são instantes. As mensagens padrão (mensagemBoasVindas, mensagemForaDoHorario e mensagemAtendimentoHumano) são textos personalizados, até 1024 caracteres (emoji conta como um); null ou texto vazio volta ao texto padrão do sistema. avisoForaDoHorarioAtivo: Se o bot avisa, fora do horário de funcionamento, que a oficina está fechada (padrão true). Ligado, o aviso (mensagemForaDoHorario ou o texto padrão) vai no começo da resposta, no máximo uma vez a cada 12h por conversa. Desligado (false), o bot responde fora do horário como no horário, sem aviso. null ou texto (ex.: \"false\") respondem 400. Para pausar ou reativar o bot, use o PATCH /oficina/bot: botAtivo aqui responde 400, para não pausar sem querer. Qualquer outro campo (ex.: oficinaId, ativa) responde 400.",
         "requestBody": {
           "required": true,
           "content": {
@@ -855,6 +860,11 @@
                     "description": "Enviada quando a conversa passa para uma pessoa da oficina. Até 1024 caracteres (o core confere); null ou vazio: texto padrão do sistema.",
                     "nullable": true,
                     "example": "Um mecânico já vai continuar o atendimento."
+                  },
+                  "avisoForaDoHorarioAtivo": {
+                    "type": "boolean",
+                    "description": "true liga e false desliga o aviso de fora do horário. Desligado, o bot responde fora do horário como no horário, sem aviso. Não pode ser null.",
+                    "example": false
                   }
                 }
               }
@@ -946,6 +956,10 @@
                       "type": "string",
                       "description": "Enviada quando a conversa passa para uma pessoa da oficina. null: texto padrão do sistema.",
                       "nullable": true
+                    },
+                    "avisoForaDoHorarioAtivo": {
+                      "type": "boolean",
+                      "description": "Se o bot avisa, fora do horário de funcionamento, que a oficina está fechada (padrão true). Ligado, o aviso (mensagemForaDoHorario ou o texto padrão) vai no começo da resposta, no máximo uma vez a cada 12h por conversa. Desligado (false), o bot responde fora do horário como no horário, sem aviso."
                     }
                   }
                 },
@@ -963,13 +977,14 @@
                   "botAtivo": true,
                   "mensagemBoasVindas": "Olá! Aqui é a Borracharia da Bia. Como posso ajudar?",
                   "mensagemForaDoHorario": null,
-                  "mensagemAtendimentoHumano": null
+                  "mensagemAtendimentoHumano": null,
+                  "avisoForaDoHorarioAtivo": true
                 }
               }
             }
           },
           "400": {
-            "description": "Dados inválidos. Campo não permitido (inclusive botAtivo), corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20, fuso que não é do Brasil ou mensagem padrão com mais de 1024 caracteres. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "description": "Dados inválidos. Campo não permitido (inclusive botAtivo), corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20, fuso que não é do Brasil, mensagem padrão com mais de 1024 caracteres ou avisoForaDoHorarioAtivo que não é booleano. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
             "content": {
               "application/json": {
                 "schema": {
@@ -996,7 +1011,7 @@
                       "description": "Detalhe do erro de validação do Fastify (em inglês)."
                     }
                   },
-                  "description": "Dados inválidos. Campo não permitido (inclusive botAtivo), corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20, fuso que não é do Brasil ou mensagem padrão com mais de 1024 caracteres. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                  "description": "Dados inválidos. Campo não permitido (inclusive botAtivo), corpo vazio, nome vazio, nichos inválidos, capacidade fora de 1 a 20, fuso que não é do Brasil, mensagem padrão com mais de 1024 caracteres ou avisoForaDoHorarioAtivo que não é booleano. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
                 },
                 "example": {
                   "statusCode": 400,
@@ -1243,6 +1258,10 @@
                       "type": "string",
                       "description": "Enviada quando a conversa passa para uma pessoa da oficina. null: texto padrão do sistema.",
                       "nullable": true
+                    },
+                    "avisoForaDoHorarioAtivo": {
+                      "type": "boolean",
+                      "description": "Se o bot avisa, fora do horário de funcionamento, que a oficina está fechada (padrão true). Ligado, o aviso (mensagemForaDoHorario ou o texto padrão) vai no começo da resposta, no máximo uma vez a cada 12h por conversa. Desligado (false), o bot responde fora do horário como no horário, sem aviso."
                     }
                   }
                 },
@@ -1260,7 +1279,8 @@
                   "botAtivo": true,
                   "mensagemBoasVindas": "Olá! Aqui é a Borracharia da Bia. Como posso ajudar?",
                   "mensagemForaDoHorario": null,
-                  "mensagemAtendimentoHumano": null
+                  "mensagemAtendimentoHumano": null,
+                  "avisoForaDoHorarioAtivo": true
                 }
               }
             }
