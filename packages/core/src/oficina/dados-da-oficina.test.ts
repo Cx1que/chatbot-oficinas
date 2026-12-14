@@ -259,3 +259,38 @@ describe('mensagens padrão e pausa do bot no banco (#34)', { skip: !process.env
     assert.equal(await alterarBotAtivo(pool, '00000000-0000-4000-8000-000000000000', false), null);
   });
 });
+
+describe('aviso de fora do horário ligado ou desligado no banco (#17)', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não definida' }, () => {
+  let pool: PoolDeConexoes;
+  let oficinaId: string;
+
+  before(async () => {
+    pool = criarPoolDeConexoes(process.env.DATABASE_URL!);
+    const oficina = await pool.query<{ id: string }>(`INSERT INTO oficina (nome, nichos) VALUES ('Aviso (core)', '{mecanica}') RETURNING id`);
+    oficinaId = oficina.rows[0]!.id;
+  });
+
+  after(async () => {
+    await pool.query('DELETE FROM oficina WHERE id = $1', [oficinaId]);
+    await pool.end();
+  });
+
+  it('oficina nova vem com o aviso ligado; desliga e liga; campo ausente não muda', async () => {
+    assert.equal((await buscarDadosDaOficina(pool, oficinaId))?.avisoForaDoHorarioAtivo, true);
+    assert.equal((await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: false }))?.avisoForaDoHorarioAtivo, false);
+    assert.equal((await atualizarDadosDaOficina(pool, oficinaId, { nome: 'Aviso (core)' }))?.avisoForaDoHorarioAtivo, false);
+    assert.equal((await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: true }))?.avisoForaDoHorarioAtivo, true);
+  });
+
+  it('null ou texto lança ErroDeValidacao e não muda nada', async () => {
+    for (const valorInvalido of [null, 'false']) {
+      await assert.rejects(
+        atualizarDadosDaOficina(pool, oficinaId, { nome: 'Não deveria gravar', avisoForaDoHorarioAtivo: valorInvalido as unknown as boolean }),
+        (erro: unknown) => erro instanceof ErroDeValidacao && erro.message === 'avisoForaDoHorarioAtivo precisa ser true ou false',
+      );
+    }
+    const oficina = await buscarDadosDaOficina(pool, oficinaId);
+    assert.equal(oficina?.nome, 'Aviso (core)');
+    assert.equal(oficina?.avisoForaDoHorarioAtivo, true);
+  });
+});

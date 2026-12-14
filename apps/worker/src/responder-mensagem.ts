@@ -71,7 +71,15 @@ export function criarResponderMensagem(opcoes: {
       jobId: gerarIdDoJobDeResposta(mensagemRegistrada.mensagemId),
     });
 
-    await gravarEtapaDaConversa(opcoes.pool, oficinaId, conversaId, respostaDoBot.novaEtapa, respostaDoBot.novoContexto);
+    // Com o aviso de fora do horário na resposta (#17), grava quando ele foi dado, junto com a etapa.
+    await gravarEtapaDaConversa(
+      opcoes.pool,
+      oficinaId,
+      conversaId,
+      respostaDoBot.novaEtapa,
+      respostaDoBot.novoContexto,
+      respostaDoBot.avisoForaDoHorarioDado ? evento.recebidaEm : null,
+    );
     return true;
   };
 }

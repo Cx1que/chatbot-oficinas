@@ -169,10 +169,26 @@ export {
 export {
   agruparHorarioDaSemana,
   descreverSituacaoDeHoje,
+  estaAbertaAgora,
   ETAPA_INFORMACOES,
+  faixaEfetivaAtual,
+  faixasEfetivasDoDia,
   montarInformacoesDaOficina,
   montarLinkDoMapa,
   TEXTO_SEM_INFORMACOES,
+  type FaixaEfetiva,
   type InformacoesDaOficina,
   type PeriodoBloqueado,
 } from './bot/fluxo-informacoes.ts';
+export {
+  colocarAvisoNoComeco,
+  descreverProximaAbertura,
+  DIAS_PARA_PROCURAR_A_PROXIMA_ABERTURA,
+  encontrarProximaAbertura,
+  estaFechadaAgora,
+  INTERVALO_PARA_REPETIR_O_AVISO_FORA_DO_HORARIO_EM_HORAS,
+  montarAvisoForaDoHorario,
+  podeDarOAvisoForaDoHorario,
+  textoPadraoForaDoHorario,
+  type ProximaAbertura,
+} from './bot/fluxo-fora-do-horario.ts';

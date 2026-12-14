@@ -26,8 +26,11 @@ export interface InformacoesDaOficina {
   /** IANA, ex.: "America/Sao_Paulo". */
   fusoHorario: string;
   semana: SemanaDeFuncionamento;
-  /** Bloqueios que se cruzam com o dia local de hoje da oficina. */
-  bloqueiosDeHoje: PeriodoBloqueado[];
+  /**
+   * Bloqueios que se cruzam com o período de 00:00 de hoje (no fuso da oficina) até 15 dias
+   * à frente: a linha de hoje (#15) usa os que se cruzam com hoje e a próxima abertura (#17), o resto.
+   */
+  bloqueiosDosProximosDias: PeriodoBloqueado[];
 }
 
 export interface IdsDosBotoesDasInformacoes {
@@ -37,7 +40,7 @@ export interface IdsDosBotoesDasInformacoes {
 }
 
 /** "Segunda-feira" → "Segunda"; "Sábado" fica igual. */
-function nomeCurtoDoDia(diaSemana: number): string {
+export function nomeCurtoDoDia(diaSemana: number): string {
   return nomeDoDiaDaSemana(diaSemana).replace('-feira', '');
 }
 
@@ -45,7 +48,7 @@ function faixasDoDia(semana: SemanaDeFuncionamento, diaSemana: number): FaixaDeH
   return semana.dias.find((dia) => dia.diaSemana === diaSemana)?.faixas ?? [];
 }
 
-function semanaTemAlgumaFaixa(semana: SemanaDeFuncionamento): boolean {
+export function semanaTemAlgumaFaixa(semana: SemanaDeFuncionamento): boolean {
   return semana.dias.some((dia) => dia.faixas.length > 0);
 }
 
@@ -84,14 +87,14 @@ export function agruparHorarioDaSemana(semana: SemanaDeFuncionamento): string[] 
   });
 }
 
-/** Intervalos [inicio, fim) em milissegundos. */
-interface Intervalo {
+/** Faixa de horário de um dia já como instantes [inicio, fim), em milissegundos. */
+export interface FaixaEfetiva {
   inicio: number;
   fim: number;
 }
 
 /** Tira os períodos bloqueados das faixas e junta as que ficaram encostadas. */
-function subtrairBloqueios(faixas: Intervalo[], bloqueios: PeriodoBloqueado[]): Intervalo[] {
+function subtrairBloqueios(faixas: FaixaEfetiva[], bloqueios: PeriodoBloqueado[]): FaixaEfetiva[] {
   let restantes = faixas;
   for (const bloqueio of bloqueios) {
     const inicioDoBloqueio = bloqueio.inicio.getTime();
@@ -100,7 +103,7 @@ function subtrairBloqueios(faixas: Intervalo[], bloqueios: PeriodoBloqueado[]): 
       if (fimDoBloqueio <= faixa.inicio || inicioDoBloqueio >= faixa.fim) {
         return [faixa];
       }
-      const pedacos: Intervalo[] = [];
+      const pedacos: FaixaEfetiva[] = [];
       if (inicioDoBloqueio > faixa.inicio) {
         pedacos.push({ inicio: faixa.inicio, fim: inicioDoBloqueio });
       }
@@ -111,7 +114,7 @@ function subtrairBloqueios(faixas: Intervalo[], bloqueios: PeriodoBloqueado[]): 
     });
   }
   const ordenadas = [...restantes].sort((primeira, segunda) => primeira.inicio - segunda.inicio);
-  const juntas: Intervalo[] = [];
+  const juntas: FaixaEfetiva[] = [];
   for (const faixa of ordenadas) {
     const anterior = juntas.at(-1);
     if (anterior !== undefined && faixa.inicio <= anterior.fim) {
@@ -124,30 +127,57 @@ function subtrairBloqueios(faixas: Intervalo[], bloqueios: PeriodoBloqueado[]): 
 }
 
 /**
+ * Faixas do dia "AAAA-MM-DD" no fuso da oficina, como instantes, menos os períodos bloqueados
+ * (um bloqueio pode cortar o começo, o fim, o meio de uma faixa ou o dia todo), por ordem.
+ */
+export function faixasEfetivasDoDia(
+  data: string,
+  fusoHorario: string,
+  semana: SemanaDeFuncionamento,
+  bloqueios: PeriodoBloqueado[],
+): FaixaEfetiva[] {
+  const diaSemana = dataEHorarioNoFusoDaOficina(instanteNoFusoDaOficina(data, '12:00', fusoHorario), fusoHorario).diaSemana;
+  const faixasDoDiaComoInstantes = faixasDoDia(semana, diaSemana).map((faixa) => ({
+    inicio: instanteNoFusoDaOficina(data, faixa.abertura, fusoHorario).getTime(),
+    fim: instanteNoFusoDaOficina(data, faixa.fechamento, fusoHorario).getTime(),
+  }));
+  return subtrairBloqueios(faixasDoDiaComoInstantes, bloqueios);
+}
+
+/** A faixa efetiva em que agora está (início incluído, fim excluído); undefined se em nenhuma. */
+export function faixaEfetivaAtual(faixasEfetivas: FaixaEfetiva[], agora: Date): FaixaEfetiva | undefined {
+  const instanteAgora = agora.getTime();
+  return faixasEfetivas.find((faixa) => faixa.inicio <= instanteAgora && instanteAgora < faixa.fim);
+}
+
+/** Agora está dentro de uma faixa efetiva de hoje, no fuso da oficina. */
+export function estaAbertaAgora(agora: Date, fusoHorario: string, semana: SemanaDeFuncionamento, bloqueios: PeriodoBloqueado[]): boolean {
+  const hoje = dataEHorarioNoFusoDaOficina(agora, fusoHorario).data;
+  return faixaEfetivaAtual(faixasEfetivasDoDia(hoje, fusoHorario, semana, bloqueios), agora) !== undefined;
+}
+
+/**
  * A linha de hoje, no fuso da oficina: "🕐 *Hoje (segunda)*: aberto agora, até 12:00",
  * "fechado agora, abre às 13:00", "já fechamos por hoje" ou "fechado hoje". As faixas de
- * hoje descontam os bloqueios. Semana sem nenhuma faixa: null (a linha não aparece).
+ * hoje descontam os bloqueios (os que não se cruzam com hoje não mudam nada). Semana sem
+ * nenhuma faixa: null (a linha não aparece).
  */
 export function descreverSituacaoDeHoje(
   agora: Date,
   fusoHorario: string,
   semana: SemanaDeFuncionamento,
-  bloqueiosDeHoje: PeriodoBloqueado[],
+  bloqueios: PeriodoBloqueado[],
 ): string | null {
   if (!semanaTemAlgumaFaixa(semana)) {
     return null;
   }
   const hoje = dataEHorarioNoFusoDaOficina(agora, fusoHorario);
-  const faixasDeHoje = faixasDoDia(semana, hoje.diaSemana).map((faixa) => ({
-    inicio: instanteNoFusoDaOficina(hoje.data, faixa.abertura, fusoHorario).getTime(),
-    fim: instanteNoFusoDaOficina(hoje.data, faixa.fechamento, fusoHorario).getTime(),
-  }));
-  const faixasEfetivas = subtrairBloqueios(faixasDeHoje, bloqueiosDeHoje);
+  const faixasEfetivas = faixasEfetivasDoDia(hoje.data, fusoHorario, semana, bloqueios);
   const horarioLocal = (instante: number) => dataEHorarioNoFusoDaOficina(new Date(instante), fusoHorario).horario;
   const instanteAgora = agora.getTime();
 
   let situacao: string;
-  const faixaAtual = faixasEfetivas.find((faixa) => faixa.inicio <= instanteAgora && instanteAgora < faixa.fim);
+  const faixaAtual = faixaEfetivaAtual(faixasEfetivas, agora);
   const proximaFaixa = faixasEfetivas.find((faixa) => faixa.inicio > instanteAgora);
   if (faixasEfetivas.length === 0) {
     situacao = 'fechado hoje';
@@ -205,7 +235,7 @@ export function montarInformacoesDaOficina(
   const endereco = informacoes.endereco?.trim() || null;
   const formasPagamento = informacoes.formasPagamento?.trim() || null;
   const linhasDaSemana = agruparHorarioDaSemana(informacoes.semana);
-  const linhaDeHoje = descreverSituacaoDeHoje(agora, informacoes.fusoHorario, informacoes.semana, informacoes.bloqueiosDeHoje);
+  const linhaDeHoje = descreverSituacaoDeHoje(agora, informacoes.fusoHorario, informacoes.semana, informacoes.bloqueiosDosProximosDias);
   if (endereco === null && formasPagamento === null && linhasDaSemana.length === 0) {
     return null;
   }

@@ -72,7 +72,7 @@ function informacoes(alteracoes: Partial<InformacoesDaOficina> = {}): Informacoe
     formasPagamento: 'Dinheiro, Pix e cartão',
     fusoHorario: SAO_PAULO,
     semana: SEMANA_COMUM,
-    bloqueiosDeHoje: [],
+    bloqueiosDosProximosDias: [],
     ...alteracoes,
   };
 }
@@ -241,7 +241,7 @@ describe('bot: informações da oficina (#15)', () => {
 
     it('o motivo do bloqueio nunca aparece', () => {
       const bloqueioComMotivo = { ...bloqueio(em(SEGUNDA, '00:00'), em(TERCA, '00:00')), motivo: 'Enterro do sócio' } as PeriodoBloqueado;
-      const texto = corpo(montarInformacoesDaOficina(informacoes({ bloqueiosDeHoje: [bloqueioComMotivo] }), em(SEGUNDA, '09:00'), IDS));
+      const texto = corpo(montarInformacoesDaOficina(informacoes({ bloqueiosDosProximosDias: [bloqueioComMotivo] }), em(SEGUNDA, '09:00'), IDS));
       assert.ok(texto.includes('🕐 *Hoje (segunda)*: fechado hoje'));
       assert.ok(!texto.includes('Enterro'));
     });
@@ -274,6 +274,8 @@ describe('bot: informações da oficina (#15)', () => {
       return {
         nome: 'Oficina do Zé',
         mensagemBoasVindas: null,
+        mensagemForaDoHorario: null,
+        avisoForaDoHorarioAtivo: true,
         temPneusCadastrados: false,
         servicosAtivos: [],
         pneusDaMedidaPedida: null,
@@ -284,7 +286,7 @@ describe('bot: informações da oficina (#15)', () => {
     function responder(mensagem: Omit<MensagemParaOBot, 'recebidaEm'>, informacoesDaOficina = informacoes(), etapaAtual: string | null = ETAPA_MENU): RespostaDoBot {
       return responderMensagemDoBot({
         mensagem: { ...mensagem, recebidaEm: RECEBIDA_EM },
-        conversa: { etapaAtual, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null },
+        conversa: { etapaAtual, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null },
         oficina: oficinaComInformacoes(informacoesDaOficina),
       });
     }

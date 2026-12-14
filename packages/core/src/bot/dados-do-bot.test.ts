@@ -10,7 +10,7 @@ const INFORMACOES_SEM_CADASTRO = {
   formasPagamento: null,
   fusoHorario: 'America/Sao_Paulo',
   semana: { dias: [0, 1, 2, 3, 4, 5, 6].map((diaSemana) => ({ diaSemana, faixas: [] })) },
-  bloqueiosDeHoje: [],
+  bloqueiosDosProximosDias: [],
 };
 /** Mensagem que não está gravada (id novo): nenhuma mensagem anterior a excluir pelo id. */
 const MENSAGEM_SEM_MEDIDA = { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm: new Date(), mensagemId: randomUUID() };
@@ -57,8 +57,8 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('carrega a oficina e a conversa nova (sem etapa); temPneusCadastrados vira true com um pneu de quantidade 0', async () => {
     const antes = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, MENSAGEM_SEM_MEDIDA);
     assert.deepEqual(antes, {
-      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO },
-      conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null },
+      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO },
+      conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null },
     });
 
     await pool.query(
@@ -84,7 +84,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('grava a etapa e o contexto, e lê de volta', async () => {
     assert.equal(await gravarEtapaDaConversa(pool, oficinaAId, conversaAId, 'menu', { passo: 1 }), true);
     const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, MENSAGEM_SEM_MEDIDA);
-    assert.deepEqual(dados?.conversa, { etapaAtual: 'menu', contextoEtapa: { passo: 1 }, mensagemAnteriorDoClienteEm: null });
+    assert.deepEqual(dados?.conversa, { etapaAtual: 'menu', contextoEtapa: { passo: 1 }, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null });
   });
 
   it('com o oficinaId de outra oficina, não lê nem grava a conversa', async () => {
@@ -250,10 +250,14 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
       await inserirBloqueio(oficinaAId, '2026-12-14T18:00:00Z', '2026-12-14T21:00:00Z', 'tarde de hoje');
       await inserirBloqueio(oficinaAId, '2026-12-15T01:00:00Z', '2026-12-15T02:00:00Z', 'hoje 22:00 local, amanhã em UTC');
       await inserirBloqueio(oficinaAId, '2026-12-15T03:00:00Z', '2026-12-15T15:00:00Z', 'amanhã');
+      // O período vai até 00:00 de 29/12 no fuso (03:00Z): 15 dias depois de hoje (#17).
+      await inserirBloqueio(oficinaAId, '2026-12-28T12:00:00Z', '2026-12-28T15:00:00Z', 'daqui a 14 dias');
+      await inserirBloqueio(oficinaAId, '2026-12-29T03:00:00Z', '2026-12-29T15:00:00Z', 'daqui a 15 dias: fora do período');
       await inserirBloqueio(oficinaBId, '2026-12-14T13:00:00Z', '2026-12-14T15:00:00Z', 'bloqueio da oficina B');
+      await inserirBloqueio(oficinaBId, '2026-12-20T12:00:00Z', '2026-12-20T15:00:00Z', 'outro bloqueio da oficina B');
     });
 
-    it('traz endereço, formas de pagamento, fuso, a semana e só os bloqueios do dia local de hoje da própria oficina, sem o motivo', async () => {
+    it('traz endereço, formas de pagamento, fuso, a semana e só os bloqueios de hoje até 15 dias à frente (no fuso) da própria oficina, sem o motivo (#15, #17)', async () => {
       const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, { ...MENSAGEM_SEM_MEDIDA, recebidaEm: AGORA });
       const informacoes = dados?.oficina.informacoes;
       assert.equal(informacoes?.endereco, 'Rua das Flores, 123');
@@ -266,10 +270,12 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
           { diaSemana: 6, faixas: [{ abertura: '08:00', fechamento: '12:00' }] },
         ],
       );
-      assert.deepEqual(informacoes?.bloqueiosDeHoje, [
+      assert.deepEqual(informacoes?.bloqueiosDosProximosDias, [
         { inicio: new Date('2026-12-13T20:00:00Z'), fim: new Date('2026-12-14T12:00:00Z') },
         { inicio: new Date('2026-12-14T18:00:00Z'), fim: new Date('2026-12-14T21:00:00Z') },
         { inicio: new Date('2026-12-15T01:00:00Z'), fim: new Date('2026-12-15T02:00:00Z') },
+        { inicio: new Date('2026-12-15T03:00:00Z'), fim: new Date('2026-12-15T15:00:00Z') },
+        { inicio: new Date('2026-12-28T12:00:00Z'), fim: new Date('2026-12-28T15:00:00Z') },
       ]);
     });
 
@@ -289,9 +295,68 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
         informacoes?.semana.dias.filter((dia) => dia.faixas.length > 0),
         [{ diaSemana: 1, faixas: [{ abertura: '07:00', fechamento: '09:00' }] }],
       );
-      assert.deepEqual(informacoes?.bloqueiosDeHoje, [
+      assert.deepEqual(informacoes?.bloqueiosDosProximosDias, [
         { inicio: new Date('2026-12-14T13:00:00Z'), fim: new Date('2026-12-14T15:00:00Z') },
+        { inicio: new Date('2026-12-20T12:00:00Z'), fim: new Date('2026-12-20T15:00:00Z') },
       ]);
+    });
+  });
+
+  describe('aviso de fora do horário (#17)', () => {
+    let conversaId: string;
+
+    before(async () => {
+      const resultadoCliente = await pool.query<{ id: string }>(
+        `INSERT INTO cliente (oficina_id, telefone_whatsapp) VALUES ($1, '5511900000007') RETURNING id`,
+        [oficinaAId],
+      );
+      const resultadoConversa = await pool.query<{ id: string }>(
+        `INSERT INTO conversa (oficina_id, cliente_id) VALUES ($1, $2) RETURNING id`,
+        [oficinaAId, resultadoCliente.rows[0]!.id],
+      );
+      conversaId = resultadoConversa.rows[0]!.id;
+    });
+
+    async function avisoGravadoEm(): Promise<Date | null> {
+      return (await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA))!.conversa.avisoForaDoHorarioEm;
+    }
+
+    it('traz a mensagem personalizada de fora do horário da oficina', async () => {
+      await pool.query(`UPDATE oficina SET mensagem_fora_do_horario = 'Fechados! Voltamos logo.' WHERE id = $1`, [oficinaAId]);
+      const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA);
+      assert.equal(dados?.oficina.mensagemForaDoHorario, 'Fechados! Voltamos logo.');
+    });
+
+    it('traz se a oficina deixou o aviso ligado ou desligado', async () => {
+      assert.equal((await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA))?.oficina.avisoForaDoHorarioAtivo, true);
+      await pool.query('UPDATE oficina SET aviso_fora_do_horario_ativo = false WHERE id = $1', [oficinaAId]);
+      try {
+        assert.equal((await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA))?.oficina.avisoForaDoHorarioAtivo, false);
+      } finally {
+        await pool.query('UPDATE oficina SET aviso_fora_do_horario_ativo = true WHERE id = $1', [oficinaAId]);
+      }
+    });
+
+    it('grava aviso_fora_do_horario_em só quando o aviso foi dado, sem voltar no tempo', async () => {
+      await gravarEtapaDaConversa(pool, oficinaAId, conversaId, 'menu', {});
+      assert.equal(await avisoGravadoEm(), null);
+
+      const avisoDadoEm = new Date('2026-12-14T23:00:00Z');
+      await gravarEtapaDaConversa(pool, oficinaAId, conversaId, 'menu', {}, avisoDadoEm);
+      assert.deepEqual(await avisoGravadoEm(), avisoDadoEm);
+
+      // Sem aviso nesta resposta: o instante gravado continua o mesmo.
+      await gravarEtapaDaConversa(pool, oficinaAId, conversaId, 'escolhendo_servico', {});
+      assert.deepEqual(await avisoGravadoEm(), avisoDadoEm);
+
+      // Mensagem entregue fora de ordem, com aviso de um instante anterior: não volta no tempo.
+      await gravarEtapaDaConversa(pool, oficinaAId, conversaId, 'menu', {}, new Date('2026-12-14T22:00:00Z'));
+      assert.deepEqual(await avisoGravadoEm(), avisoDadoEm);
+    });
+
+    it('com o oficinaId de outra oficina, não grava o aviso', async () => {
+      assert.equal(await gravarEtapaDaConversa(pool, oficinaBId, conversaId, 'menu', {}, new Date('2026-12-31T23:00:00Z')), false);
+      assert.deepEqual(await avisoGravadoEm(), new Date('2026-12-14T23:00:00Z'));
     });
   });
 });

@@ -55,6 +55,7 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
       assert.equal(respostaMecanicoA.statusCode, 200);
       assert.equal(respostaMecanicoA.json().id, oficinaAId);
       assert.deepEqual(Object.keys(respostaDonoA.json()).sort(), [
+        'avisoForaDoHorarioAtivo',
         'botAtivo',
         'capacidadeAtendimentosSimultaneos',
         'endereco',
@@ -303,6 +304,50 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
 
     it('mecânico recebe 403 ao alterar as mensagens', async () => {
       assert.equal((await requisitar('PATCH', '/oficina', mecanicoA, { mensagemBoasVindas: 'Do mecânico' })).statusCode, 403);
+    });
+  });
+
+  describe('aviso de fora do horário ligado ou desligado (#17)', () => {
+    async function lerAvisoAtivoDoBanco(oficinaId: string): Promise<boolean> {
+      const resultado = await ambiente.pool.query('SELECT aviso_fora_do_horario_ativo FROM oficina WHERE id = $1', [oficinaId]);
+      return resultado.rows[0].aviso_fora_do_horario_ativo;
+    }
+
+    it('oficina nova vem com o aviso ligado; PATCH com false e true responde 200 e o GET devolve', async () => {
+      const oficinaNovaId = await ambiente.criarOficina();
+      const donoDaOficinaNova = await ambiente.criarUsuarioLogado('dono', oficinaNovaId);
+      assert.equal((await requisitar('GET', '/oficina', donoDaOficinaNova)).json().avisoForaDoHorarioAtivo, true);
+
+      const desliga = await requisitar('PATCH', '/oficina', donoA, { avisoForaDoHorarioAtivo: false });
+      assert.equal(desliga.statusCode, 200, desliga.body);
+      assert.equal(desliga.json().avisoForaDoHorarioAtivo, false);
+      assert.equal((await requisitar('GET', '/oficina', mecanicoA)).json().avisoForaDoHorarioAtivo, false);
+
+      const liga = await requisitar('PATCH', '/oficina', donoA, { avisoForaDoHorarioAtivo: true });
+      assert.equal(liga.statusCode, 200, liga.body);
+      assert.equal((await requisitar('GET', '/oficina', donoA)).json().avisoForaDoHorarioAtivo, true);
+    });
+
+    it('null ou "false" (texto) respondem 400 e nada muda', async () => {
+      for (const valorInvalido of [null, 'false']) {
+        const resposta = await requisitar('PATCH', '/oficina', donoA, { avisoForaDoHorarioAtivo: valorInvalido });
+        assert.equal(resposta.statusCode, 400, JSON.stringify(valorInvalido));
+      }
+      assert.equal(await lerAvisoAtivoDoBanco(oficinaAId), true);
+    });
+
+    it('mecânico recebe 403 e nada muda', async () => {
+      assert.equal((await requisitar('PATCH', '/oficina', mecanicoA, { avisoForaDoHorarioAtivo: false })).statusCode, 403);
+      assert.equal(await lerAvisoAtivoDoBanco(oficinaAId), true);
+    });
+
+    it('o dono da B desliga o aviso só da B; o da A continua ligado', async () => {
+      const resposta = await requisitar('PATCH', '/oficina', donoB, { avisoForaDoHorarioAtivo: false });
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().id, oficinaBId);
+      assert.equal(await lerAvisoAtivoDoBanco(oficinaBId), false);
+      assert.equal(await lerAvisoAtivoDoBanco(oficinaAId), true);
+      await requisitar('PATCH', '/oficina', donoB, { avisoForaDoHorarioAtivo: true });
     });
   });
 

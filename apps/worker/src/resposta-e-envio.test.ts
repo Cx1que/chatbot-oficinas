@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
-import { alterarBotAtivo, mensagemDeBoasVindasPadrao, montarMenu } from '@oficinabot/core';
+import { alterarBotAtivo, atualizarDadosDaOficina, mensagemDeBoasVindasPadrao, montarMenu, textoPadraoForaDoHorario } from '@oficinabot/core';
 import type { CanalDeMensagens, DadosJobEnvioWhatsapp, DestinoDaMensagem } from '@oficinabot/whatsapp';
 import { processarEnvioWhatsapp } from './processar-envio-whatsapp.ts';
 import { processarWebhookWhatsapp } from './processar-webhook-whatsapp.ts';
@@ -21,7 +21,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
   let filaDeEnvio: Queue<DadosJobEnvioWhatsapp>;
   let oficinaId: string;
 
-  function montarPayloadDeTexto(whatsappMessageId: string, texto: string): object {
+  function montarPayloadDeTexto(whatsappMessageId: string, texto: string, telefone = telefoneCliente): object {
     return {
       object: 'whatsapp_business_account',
       entry: [
@@ -31,9 +31,9 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
               field: 'messages',
               value: {
                 metadata: { phone_number_id: phoneNumberId },
-                contacts: [{ wa_id: telefoneCliente, profile: { name: 'Cliente Envio' } }],
+                contacts: [{ wa_id: telefone, profile: { name: 'Cliente Envio' } }],
                 messages: [
-                  { id: whatsappMessageId, from: telefoneCliente, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: texto } },
+                  { id: whatsappMessageId, from: telefone, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: texto } },
                 ],
               },
             },
@@ -93,7 +93,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     await filaDeEnvio.obliterate({ force: true });
     await filaDeEnvio.close();
     await conexaoRedis.quit();
-    for (const tabela of ['mensagem', 'conversa', 'cliente']) {
+    for (const tabela of ['mensagem', 'conversa', 'cliente', 'horario_funcionamento']) {
       await pool.query(`DELETE FROM ${tabela} WHERE oficina_id = $1`, [oficinaId]);
     }
     await pool.query('DELETE FROM oficina WHERE id = $1', [oficinaId]);
@@ -255,6 +255,87 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
       } finally {
         await alterarBotAtivo(pool, oficinaId, true);
       }
+    });
+  });
+
+  describe('fora do horário (#17)', () => {
+    async function lerAvisoForaDoHorarioEm(conversaId: string): Promise<Date | null> {
+      const resultado = await pool.query<{ aviso_fora_do_horario_em: Date | null }>('SELECT aviso_fora_do_horario_em FROM conversa WHERE id = $1', [conversaId]);
+      return resultado.rows[0]!.aviso_fora_do_horario_em;
+    }
+
+    async function lerCriadoEm(whatsappMessageId: string): Promise<Date> {
+      const resultado = await pool.query<{ criado_em: Date }>('SELECT criado_em FROM mensagem WHERE whatsapp_message_id = $1', [whatsappMessageId]);
+      return resultado.rows[0]!.criado_em;
+    }
+
+    before(async () => {
+      // Só um dia da semana aberto, daqui a três dias: a oficina está fechada agora, a qualquer hora.
+      const diaSemanaDaquiATresDias = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).getUTCDay();
+      await pool.query(
+        `INSERT INTO horario_funcionamento (oficina_id, dia_semana, hora_abertura, hora_fechamento) VALUES ($1, $2, '08:00', '18:00')`,
+        [oficinaId, diaSemanaDaquiATresDias],
+      );
+    });
+
+    after(async () => {
+      await pool.query('DELETE FROM horario_funcionamento WHERE oficina_id = $1', [oficinaId]);
+    });
+
+    it('fechada: o aviso vai no começo da resposta e aviso_fora_do_horario_em é gravado; na mensagem seguinte não repete nem muda', async () => {
+      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const telefone = '5511966664444';
+      const primeiraId = `wamid.${randomUUID()}`;
+      await processarWebhookWhatsapp(pool, montarPayloadDeTexto(primeiraId, 'Oi', telefone), responder);
+      const primeiroJob = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(primeiraId)}`);
+      assert.ok(primeiroJob);
+      assert.equal(primeiroJob.data.conteudo.tipo, 'lista');
+      assert.ok(
+        primeiroJob.data.conteudo.tipo === 'lista' && primeiroJob.data.conteudo.corpo.startsWith(`${textoPadraoForaDoHorario(false)}\n⏰ Abrimos `),
+        'o aviso deveria estar no começo do corpo do menu',
+      );
+      const conversaId = primeiroJob.data.conversaId;
+      assert.deepEqual(await lerAvisoForaDoHorarioEm(conversaId), await lerCriadoEm(primeiraId));
+
+      const segundaId = `wamid.${randomUUID()}`;
+      await processarWebhookWhatsapp(pool, montarPayloadDeTexto(segundaId, 'Oi', telefone), responder);
+      const segundoJob = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(segundaId)}`);
+      assert.deepEqual(segundoJob?.data.conteudo, montarMenu(mensagemDeBoasVindasPadrao('Oficina Envio Teste'), { temPneusCadastrados: false }));
+      assert.deepEqual(await lerAvisoForaDoHorarioEm(conversaId), await lerCriadoEm(primeiraId));
+    });
+
+    it('fechada com o aviso desligado pela oficina: resposta sem aviso e nada gravado', async () => {
+      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const whatsappMessageId = `wamid.${randomUUID()}`;
+      await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: false });
+      try {
+        await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi', '5511966662222'), responder);
+      } finally {
+        await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: true });
+      }
+      const job = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(whatsappMessageId)}`);
+      assert.deepEqual(job?.data.conteudo, montarMenu(mensagemDeBoasVindasPadrao('Oficina Envio Teste'), { temPneusCadastrados: false }));
+      assert.equal(await lerAvisoForaDoHorarioEm(job!.data.conversaId), null);
+    });
+
+    it('fechada e com o bot pausado: não responde nem grava o aviso', async () => {
+      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const jobsAntes = await contarJobsNaFila();
+      const whatsappMessageId = `wamid.${randomUUID()}`;
+      await alterarBotAtivo(pool, oficinaId, false);
+      try {
+        const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi', '5511966663333'), responder);
+        assert.equal(resumo.respostasEnfileiradas, 0);
+        assert.equal(await contarJobsNaFila(), jobsAntes);
+      } finally {
+        await alterarBotAtivo(pool, oficinaId, true);
+      }
+      const resultado = await pool.query<{ aviso_fora_do_horario_em: Date | null }>(
+        `SELECT conversa.aviso_fora_do_horario_em FROM conversa JOIN mensagem ON mensagem.conversa_id = conversa.id
+          WHERE mensagem.whatsapp_message_id = $1`,
+        [whatsappMessageId],
+      );
+      assert.equal(resultado.rows[0]!.aviso_fora_do_horario_em, null);
     });
   });
 });

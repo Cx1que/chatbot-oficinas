@@ -4,7 +4,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 
 | Fase | Tabela | Para que serve / principais colunas |
 |---|---|---|
-| MVP | `oficina` | O tenant. nome, nichos (lista, pelo menos um), endereço, formas de pagamento, capacidade_atendimentos_simultaneos (quantos carros atende ao mesmo tempo; pelo menos 1 no banco, até 20 no core), fuso_horario (IANA, ex.: America/Sao_Paulo; o horário de funcionamento é lido nesse fuso), bot_ativo (false pausa o bot da oficina inteira: as mensagens continuam gravadas, mas o bot não responde), mensagem_boas_vindas, mensagem_fora_do_horario e mensagem_atendimento_humano (textos personalizados; null = padrão do fluxo), IDs do WhatsApp (phone_number_id, WABA), logo_url. |
+| MVP | `oficina` | O tenant. nome, nichos (lista, pelo menos um), endereço, formas de pagamento, capacidade_atendimentos_simultaneos (quantos carros atende ao mesmo tempo; pelo menos 1 no banco, até 20 no core), fuso_horario (IANA, ex.: America/Sao_Paulo; o horário de funcionamento é lido nesse fuso), bot_ativo (false pausa o bot da oficina inteira: as mensagens continuam gravadas, mas o bot não responde), mensagem_boas_vindas, mensagem_fora_do_horario e mensagem_atendimento_humano (textos personalizados; null = padrão do fluxo), aviso_fora_do_horario_ativo (false: o bot não avisa que está fechado fora do horário, #17), IDs do WhatsApp (phone_number_id, WABA), logo_url. |
 | MVP | `usuario` | Acesso ao painel. nome, email, senha_hash, perfil (super_admin, dono; mecanico na V2), oficina_id (nulo para super admin). |
 | MVP | `horario_funcionamento` | Cada linha é uma faixa de horário de um dia: dia_semana (0 = domingo a 6), hora_abertura, hora_fechamento. Um dia pode ter várias faixas (o intervalo de almoço é o espaço entre elas); dia sem linha é dia fechado. O painel grava a semana inteira de uma vez (apaga e regrava numa transação). |
 | MVP | `bloqueio_agenda` | Feriados, folgas e horários sem atendimento: inicio, fim (instantes em TIMESTAMPTZ, convertidos da data e hora que o dono digita no fuso da oficina), motivo (interno). O fim é exclusivo: o bloqueio vale de inicio até antes de fim. Bloqueios podem se sobrepor. |
@@ -15,7 +15,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 | MVP | `veiculo` | cliente_id, modelo, ano, placa (opcional). |
 | MVP | `agendamento` | O card: cliente, veículo, serviço, inicio, fim, status, origem (bot/painel), descricao_problema. |
 | MVP | `anexo_agendamento` | Fotos/arquivos do cliente ligados ao card: arquivo_url, tipo_conteudo. |
-| MVP | `conversa` | Estado do atendimento: etapa_atual, contexto_etapa (JSONB), atendida_por_humano, contador de respostas do bot, expiração da janela de 24h. |
+| MVP | `conversa` | Estado do atendimento: etapa_atual, contexto_etapa (JSONB), atendida_por_humano, contador de respostas do bot, expiração da janela de 24h, aviso_fora_do_horario_em (quando o bot avisou que a oficina estava fechada; o aviso só se repete mais de 12h depois, #17). |
 | MVP | `mensagem` | Histórico: whatsapp_message_id (UNIQUE, idempotência), direção, autor, tipo, texto/transcrição, mídia, categoria_cobranca, status_entrega. |
 | V2 | `orcamento` | 1:1 com agendamento: valor_centavos, descrição, status (rascunho, enviado, aprovado, recusado), pdf_url, quem preencheu, datas de envio e resposta. |
 

@@ -41,6 +41,7 @@ CREATE TABLE oficina (
     mensagem_boas_vindas            TEXT,
     mensagem_fora_do_horario        TEXT,
     mensagem_atendimento_humano     TEXT,
+    aviso_fora_do_horario_ativo     BOOLEAN NOT NULL DEFAULT TRUE, -- false: sem aviso de fechado (#17)
     -- Dados da conexão com a Cloud API
     whatsapp_numero_exibicao        TEXT,
     whatsapp_phone_number_id        TEXT UNIQUE,
@@ -209,6 +210,7 @@ CREATE TABLE conversa (
     quantidade_respostas_bot    INTEGER NOT NULL DEFAULT 0,
     janela_atendimento_expira_em TIMESTAMPTZ,    -- última msg do cliente + 24h
     ultima_mensagem_em          TIMESTAMPTZ,
+    aviso_fora_do_horario_em    TIMESTAMPTZ,     -- último aviso de fechado (#17); repete depois de 12h
     encerrada_em                TIMESTAMPTZ,
     criado_em                   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
