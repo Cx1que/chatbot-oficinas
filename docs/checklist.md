@@ -28,7 +28,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 - [ ] Coleta de dados do veículo e do problema, com fotos (#14)
 - [x] Informações da oficina (#15)
 - [ ] Passar a conversa para o humano, com o bot pausado (#16)
-- [ ] Resposta fora do horário de funcionamento (#17)
+- [x] Resposta fora do horário de funcionamento (#17)
 - [ ] Debounce e controle de mensagens (#18)
 
 ### Painel do dono da oficina
