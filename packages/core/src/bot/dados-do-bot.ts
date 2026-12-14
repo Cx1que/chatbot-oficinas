@@ -23,15 +23,22 @@ interface LinhaConversaDoBot {
   contexto_etapa: ContextoDaEtapa;
 }
 
+/** A mensagem recebida, já gravada, para a qual o bot vai responder. */
+export interface MensagemParaCarregarOBot extends Pick<MensagemParaOBot, 'conteudoTexto' | 'idDaOpcaoEscolhida' | 'recebidaEm'> {
+  /** mensagem.id da mensagem recebida. */
+  mensagemId: string;
+}
+
 /**
  * null se a oficina ou a conversa não existir (ou a conversa for de outra oficina).
- * A mensagem decide o que mais carregar: os pneus só quando o texto traz uma medida (#12).
+ * A mensagem decide o que mais carregar: os pneus só quando o texto traz uma medida (#12)
+ * e o instante da mensagem anterior do cliente (#97).
  */
 export async function carregarDadosParaOBot(
   pool: PoolDeConexoes,
   oficinaId: string,
   conversaId: string,
-  mensagem: Pick<MensagemParaOBot, 'conteudoTexto' | 'idDaOpcaoEscolhida'>,
+  mensagem: MensagemParaCarregarOBot,
 ): Promise<DadosParaOBot | null> {
   const resultadoOficina = await pool.query<LinhaOficinaDoBot>(
     `SELECT nome,
@@ -53,6 +60,7 @@ export async function carregarDadosParaOBot(
   // Serviços ativos, ordenados por nome: preço e duração lidos do banco a cada mensagem (#11).
   const servicosAtivos = await listarServicos(pool, oficinaId, { ativo: true });
   const pneusDaMedidaPedida = linhaOficina.tem_pneus_cadastrados ? await carregarPneusDaMedidaPedida(pool, oficinaId, mensagem) : null;
+  const mensagemAnteriorDoClienteEm = await buscarMensagemAnteriorDoClienteEm(pool, oficinaId, conversaId, mensagem);
   return {
     oficina: {
       nome: linhaOficina.nome,
@@ -68,8 +76,37 @@ export async function carregarDadosParaOBot(
       })),
       pneusDaMedidaPedida,
     },
-    conversa: { etapaAtual: linhaConversa.etapa_atual, contextoEtapa: linhaConversa.contexto_etapa },
+    conversa: {
+      etapaAtual: linhaConversa.etapa_atual,
+      contextoEtapa: linhaConversa.contexto_etapa,
+      mensagemAnteriorDoClienteEm,
+    },
   };
+}
+
+/**
+ * Instante da mensagem de entrada do cliente anterior a esta, na mesma conversa (#97).
+ * Não usa conversa.ultima_mensagem_em, que já foi atualizada com a mensagem atual ao gravá-la.
+ * Ignora a própria mensagem (pelo id) e as mensagens de saída do bot, e só olha para trás no
+ * tempo, o que vale também para a duplicada com resposta pendente e para a entregue fora de ordem.
+ */
+async function buscarMensagemAnteriorDoClienteEm(
+  pool: PoolDeConexoes,
+  oficinaId: string,
+  conversaId: string,
+  mensagem: MensagemParaCarregarOBot,
+): Promise<Date | null> {
+  const resultado = await pool.query<{ anterior_em: Date | null }>(
+    `SELECT max(criado_em) AS anterior_em
+       FROM mensagem
+      WHERE oficina_id = $1
+        AND conversa_id = $2
+        AND direcao = 'entrada'
+        AND id <> $3
+        AND criado_em <= $4`,
+    [oficinaId, conversaId, mensagem.mensagemId, mensagem.recebidaEm],
+  );
+  return resultado.rows[0]?.anterior_em ?? null;
 }
 
 /** Pneus (inclusive zerados) da medida digitada; null se a mensagem não for texto com medida. */

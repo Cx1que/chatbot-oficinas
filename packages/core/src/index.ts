@@ -105,11 +105,10 @@ export {
 export {
   ETAPA_MENU,
   IDS_DO_MENU,
+  INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS,
   mensagemDeBoasVindasPadrao,
   montarMenu,
-  normalizarTexto,
   responderMensagemDoBot,
-  SAUDACOES_QUE_REABREM_O_MENU,
   TEXTO_DA_OPCAO_EM_CONSTRUCAO,
   TEXTO_DO_BOTAO_DO_MENU,
   TEXTO_DO_MENU_SEM_BOAS_VINDAS,
@@ -121,7 +120,7 @@ export {
   type OficinaParaOBot,
   type RespostaDoBot,
 } from './bot/responder-mensagem-do-bot.ts';
-export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot } from './bot/dados-do-bot.ts';
+export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot, type MensagemParaCarregarOBot } from './bot/dados-do-bot.ts';
 export {
   descreverDuracaoDoServico,
   descreverPrecoDoServico,
@@ -154,3 +153,16 @@ export {
   type PneuParaOBot,
   type PneusDaMedidaPedida,
 } from './bot/fluxo-pneus.ts';
+export {
+  comecaComSaudacao,
+  ehSaudacao,
+  identificarOpcaoPorPalavraChave,
+  normalizarTexto,
+  PALAVRAS_CHAVE_DAS_INFORMACOES,
+  PALAVRAS_CHAVE_DO_AGENDAMENTO,
+  PALAVRAS_CHAVE_DO_ATENDENTE,
+  PALAVRAS_CHAVE_DOS_PNEUS,
+  PALAVRAS_CHAVE_DOS_PRECOS,
+  SAUDACOES_QUE_REABREM_O_MENU,
+  type OpcaoDoMenuPorPalavraChave,
+} from './bot/entender-texto.ts';

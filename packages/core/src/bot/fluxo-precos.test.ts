@@ -21,8 +21,11 @@ import {
   type RespostaDoBot,
 } from './responder-mensagem-do-bot.ts';
 
-const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {} };
-const CONVERSA_EM_OUTRA_ETAPA: ConversaParaOBot = { etapaAtual: 'escolhendo_horario', contextoEtapa: { servicoId: 'qualquer' } };
+/** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
+const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
+
+const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
+const CONVERSA_EM_OUTRA_ETAPA: ConversaParaOBot = { etapaAtual: 'escolhendo_horario', contextoEtapa: { servicoId: 'qualquer' }, mensagemAnteriorDoClienteEm: null };
 const IDS_DO_MENU_SEM_PNEUS = [IDS_DO_MENU.precos, IDS_DO_MENU.agendar, IDS_DO_MENU.informacoes, IDS_DO_MENU.atendente];
 
 function idDoServico(numero: number): string {
@@ -47,7 +50,7 @@ function oficinaCom(servicosAtivos: ServicoParaOBot[]): OficinaParaOBot {
 
 function clicar(idDaOpcaoEscolhida: string, servicosAtivos: ServicoParaOBot[], conversa = CONVERSA_NO_MENU): RespostaDoBot {
   return responderMensagemDoBot({
-    mensagem: { tipo: 'interactive', conteudoTexto: 'Opção', idDaOpcaoEscolhida },
+    mensagem: { tipo: 'interactive', conteudoTexto: 'Opção', idDaOpcaoEscolhida, recebidaEm: RECEBIDA_EM },
     conversa,
     oficina: oficinaCom(servicosAtivos),
   });
@@ -205,7 +208,7 @@ describe('bot: preços e serviços (#11)', () => {
         precoCentavos: 8000,
         duracaoEstimadaMinutos: 40,
       };
-      const resposta = clicar(`servico:${servico.id}`, [servico], { etapaAtual: ETAPA_ESCOLHENDO_SERVICO, contextoEtapa: {} });
+      const resposta = clicar(`servico:${servico.id}`, [servico], { etapaAtual: ETAPA_ESCOLHENDO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null });
       const mensagem = exigirBotoes(resposta.conteudo);
 
       assert.equal(mensagem.corpo, '*Troca de óleo*\nÓleo e filtro inclusos\n\n💰 R$ 80,00\n⏱️ cerca de 40 min');
@@ -288,7 +291,7 @@ describe('bot: preços e serviços (#11)', () => {
     });
 
     it('menu:inicio: o menu com "Como posso ajudar?", sem repetir as boas-vindas', () => {
-      const resposta = clicar(IDS_DO_MENU.inicio, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: { servicoId: idDoServico(1) } });
+      const resposta = clicar(IDS_DO_MENU.inicio, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: { servicoId: idDoServico(1) }, mensagemAnteriorDoClienteEm: null });
       assert.equal(exigirLista(resposta.conteudo).corpo, 'Como posso ajudar?');
       assert.equal(exigirLista(resposta.conteudo).corpo, TEXTO_DO_MENU_SEM_BOAS_VINDAS);
       assert.deepEqual(idsDasLinhas(resposta), IDS_DO_MENU_SEM_PNEUS);
@@ -297,7 +300,7 @@ describe('bot: preços e serviços (#11)', () => {
     });
 
     it('agendar:servico:<uuid>: por enquanto o texto de construção com o menu', () => {
-      const resposta = clicar(`agendar:servico:${idDoServico(1)}`, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: {} });
+      const resposta = clicar(`agendar:servico:${idDoServico(1)}`, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null });
       assert.equal(exigirLista(resposta.conteudo).corpo, TEXTO_DA_OPCAO_EM_CONSTRUCAO);
       assert.deepEqual(idsDasLinhas(resposta), IDS_DO_MENU_SEM_PNEUS);
       assert.equal(resposta.novaEtapa, ETAPA_MENU);

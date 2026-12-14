@@ -14,18 +14,21 @@ import {
   type OficinaParaOBot,
 } from './responder-mensagem-do-bot.ts';
 
+/** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
+const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
+
 const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null };
 const OFICINA_COM_PNEUS: OficinaParaOBot = { ...OFICINA_SEM_PNEUS, temPneusCadastrados: true };
-const CONVERSA_NOVA: ConversaParaOBot = { etapaAtual: null, contextoEtapa: {} };
-const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {} };
-const CONVERSA_EM_OUTRA_ETAPA: ConversaParaOBot = { etapaAtual: 'escolhendo_horario', contextoEtapa: { servicoId: 'abc' } };
+const CONVERSA_NOVA: ConversaParaOBot = { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
+const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
+const CONVERSA_EM_OUTRA_ETAPA: ConversaParaOBot = { etapaAtual: 'escolhendo_horario', contextoEtapa: { servicoId: 'abc' }, mensagemAnteriorDoClienteEm: null };
 
 function texto(conteudoTexto: string): MensagemParaOBot {
-  return { tipo: 'text', conteudoTexto, idDaOpcaoEscolhida: null };
+  return { tipo: 'text', conteudoTexto, idDaOpcaoEscolhida: null, recebidaEm: RECEBIDA_EM };
 }
 
 function cliqueNaLista(idDaOpcaoEscolhida: string, titulo = 'Opção'): MensagemParaOBot {
-  return { tipo: 'interactive', conteudoTexto: titulo, idDaOpcaoEscolhida };
+  return { tipo: 'interactive', conteudoTexto: titulo, idDaOpcaoEscolhida, recebidaEm: RECEBIDA_EM };
 }
 
 function exigirLista(conteudo: ConteudoDaMensagem) {
@@ -45,7 +48,7 @@ const IDS_DO_MENU_COM_PNEUS = [IDS_DO_MENU.precos, IDS_DO_MENU.agendar, IDS_DO_M
 
 describe('bot: menu inicial (#10)', () => {
   it('primeira mensagem: lista com a boas-vindas padrão, etapa "menu" e contexto vazio', () => {
-    const resposta = responderMensagemDoBot({ mensagem: texto('Quanto custa um alinhamento?'), conversa: CONVERSA_NOVA, oficina: OFICINA_SEM_PNEUS });
+    const resposta = responderMensagemDoBot({ mensagem: texto('Meu carro está fazendo um barulho estranho'), conversa: CONVERSA_NOVA, oficina: OFICINA_SEM_PNEUS });
     const lista = exigirLista(resposta.conteudo);
     assert.equal(lista.corpo, 'Olá! 👋 Bem-vindo(a) à Oficina do Zé. Como posso ajudar?');
     assert.equal(lista.corpo, mensagemDeBoasVindasPadrao('Oficina do Zé'));
@@ -81,7 +84,7 @@ describe('bot: menu inicial (#10)', () => {
   });
 
   it('texto que só contém a saudação no meio não reabre o menu', () => {
-    const resposta = responderMensagemDoBot({ mensagem: texto('oi, quanto custa?'), conversa: CONVERSA_NO_MENU, oficina: OFICINA_SEM_PNEUS });
+    const resposta = responderMensagemDoBot({ mensagem: texto('tudo bem, oi'), conversa: CONVERSA_NO_MENU, oficina: OFICINA_SEM_PNEUS });
     assert.equal(exigirLista(resposta.conteudo).corpo, TEXTO_NAO_ENTENDI);
   });
 
@@ -109,10 +112,10 @@ describe('bot: menu inicial (#10)', () => {
 
   it('texto livre, figurinha, áudio, imagem e id desconhecido: "Não entendi" com o menu', () => {
     const mensagensNaoEntendidas: MensagemParaOBot[] = [
-      texto('Quanto custa um alinhamento?'),
-      { tipo: 'sticker', conteudoTexto: null, idDaOpcaoEscolhida: null },
-      { tipo: 'audio', conteudoTexto: null, idDaOpcaoEscolhida: null },
-      { tipo: 'image', conteudoTexto: null, idDaOpcaoEscolhida: null },
+      texto('Meu carro está fazendo um barulho estranho'),
+      { tipo: 'sticker', conteudoTexto: null, idDaOpcaoEscolhida: null, recebidaEm: RECEBIDA_EM },
+      { tipo: 'audio', conteudoTexto: null, idDaOpcaoEscolhida: null, recebidaEm: RECEBIDA_EM },
+      { tipo: 'image', conteudoTexto: null, idDaOpcaoEscolhida: null, recebidaEm: RECEBIDA_EM },
       cliqueNaLista('menu:desconhecido'),
       cliqueNaLista('outro-fluxo:qualquer'),
       cliqueNaLista('oi', 'oi'),
