@@ -17,7 +17,7 @@ import {
 } from './responder-mensagem-do-bot.ts';
 
 /** Oficina sem endereço, formas de pagamento nem horário cadastrados (#15). */
-const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDeHoje: [] };
+const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDosProximosDias: [] };
 
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 const UM_MINUTO = 60 * 1000;
@@ -42,6 +42,7 @@ function oficinaPara(mensagem: MensagemParaOBot, temPneusCadastrados = true): Of
   return {
     nome: 'Borracharia do Zé',
     mensagemBoasVindas: null,
+    mensagemForaDoHorario: null,
     temPneusCadastrados,
     servicosAtivos: [SERVICO],
     pneusDaMedidaPedida: medida === null ? null : { medida, pneus: [{ marca: 'Pirelli', precoCentavos: 35000, quantidade: 4 }] },
@@ -65,7 +66,7 @@ function responder(
 ): RespostaDoBot {
   return responderMensagemDoBot({
     mensagem,
-    conversa: { etapaAtual, contextoEtapa: {}, mensagemAnteriorDoClienteEm },
+    conversa: { etapaAtual, contextoEtapa: {}, mensagemAnteriorDoClienteEm, avisoForaDoHorarioEm: null },
     oficina: oficinaPara(mensagem, temPneusCadastrados),
   });
 }

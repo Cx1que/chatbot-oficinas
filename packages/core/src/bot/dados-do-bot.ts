@@ -4,6 +4,7 @@ import { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina } from '../agenda/
 import { buscarHorariosDeFuncionamento } from '../agenda/horarios-funcionamento.ts';
 import { listarPneus } from '../pneus/pneus.ts';
 import { listarServicos } from '../servicos/servicos.ts';
+import { DIAS_PARA_PROCURAR_A_PROXIMA_ABERTURA } from './fluxo-fora-do-horario.ts';
 import type { InformacoesDaOficina } from './fluxo-informacoes.ts';
 import { interpretarMedidaDoPneu, type PneusDaMedidaPedida } from './fluxo-pneus.ts';
 import type { ContextoDaEtapa, ConversaParaOBot, MensagemParaOBot, OficinaParaOBot } from './responder-mensagem-do-bot.ts';
@@ -19,6 +20,7 @@ export interface DadosParaOBot {
 interface LinhaOficinaDoBot {
   nome: string;
   mensagem_boas_vindas: string | null;
+  mensagem_fora_do_horario: string | null;
   tem_pneus_cadastrados: boolean;
   endereco: string | null;
   formas_pagamento: string | null;
@@ -28,6 +30,7 @@ interface LinhaOficinaDoBot {
 interface LinhaConversaDoBot {
   etapa_atual: string | null;
   contexto_etapa: ContextoDaEtapa;
+  aviso_fora_do_horario_em: Date | null;
 }
 
 /** A mensagem recebida, já gravada, para a qual o bot vai responder. */
@@ -40,7 +43,7 @@ export interface MensagemParaCarregarOBot extends Pick<MensagemParaOBot, 'conteu
  * null se a oficina ou a conversa não existir (ou a conversa for de outra oficina).
  * A mensagem decide o que mais carregar: os pneus só quando o texto traz uma medida (#12)
  * e o instante da mensagem anterior do cliente (#97). As informações da oficina (#15) vêm
- * sempre: são consultas pequenas, e a resposta fora do horário (#17) também vai usá-las.
+ * sempre: são consultas pequenas, e a resposta fora do horário (#17) também as usa.
  */
 export async function carregarDadosParaOBot(
   pool: PoolDeConexoes,
@@ -51,6 +54,7 @@ export async function carregarDadosParaOBot(
   const resultadoOficina = await pool.query<LinhaOficinaDoBot>(
     `SELECT nome,
             mensagem_boas_vindas,
+            mensagem_fora_do_horario,
             endereco,
             formas_pagamento,
             fuso_horario,
@@ -60,7 +64,7 @@ export async function carregarDadosParaOBot(
     [oficinaId],
   );
   const resultadoConversa = await pool.query<LinhaConversaDoBot>(
-    `SELECT etapa_atual, contexto_etapa FROM conversa WHERE id = $2 AND oficina_id = $1`,
+    `SELECT etapa_atual, contexto_etapa, aviso_fora_do_horario_em FROM conversa WHERE id = $2 AND oficina_id = $1`,
     [oficinaId, conversaId],
   );
   const linhaOficina = resultadoOficina.rows[0];
@@ -77,6 +81,7 @@ export async function carregarDadosParaOBot(
     oficina: {
       nome: linhaOficina.nome,
       mensagemBoasVindas: linhaOficina.mensagem_boas_vindas,
+      mensagemForaDoHorario: linhaOficina.mensagem_fora_do_horario,
       temPneusCadastrados: linhaOficina.tem_pneus_cadastrados,
       servicosAtivos: servicosAtivos.map((servico) => ({
         id: servico.id,
@@ -93,14 +98,16 @@ export async function carregarDadosParaOBot(
       etapaAtual: linhaConversa.etapa_atual,
       contextoEtapa: linhaConversa.contexto_etapa,
       mensagemAnteriorDoClienteEm,
+      avisoForaDoHorarioEm: linhaConversa.aviso_fora_do_horario_em,
     },
   };
 }
 
 /**
- * Endereço, formas de pagamento, fuso, a semana e os bloqueios que se cruzam com o dia local
- * de hoje da oficina (de 00:00 de hoje a 00:00 de amanhã no fuso dela). Do bloqueio vão só
- * o início e o fim: o motivo é interno e nunca chega ao cliente.
+ * Endereço, formas de pagamento, fuso, a semana e os bloqueios que se cruzam com o período de
+ * 00:00 de hoje a 00:00 de 15 dias à frente, no fuso da oficina: a linha de hoje (#15) usa os
+ * de hoje e a próxima abertura (#17), procurada até 14 dias à frente, o resto. Do bloqueio vão
+ * só o início e o fim: o motivo é interno e nunca chega ao cliente.
  */
 async function carregarInformacoesDaOficina(
   pool: PoolDeConexoes,
@@ -111,15 +118,15 @@ async function carregarInformacoesDaOficina(
   const fusoHorario = linhaOficina.fuso_horario;
   const hoje = dataEHorarioNoFusoDaOficina(agora, fusoHorario).data;
   const inicioDeHoje = instanteNoFusoDaOficina(hoje, '00:00', fusoHorario);
-  const inicioDeAmanha = instanteNoFusoDaOficina(somarDias(hoje, 1), '00:00', fusoHorario);
+  const fimDoPeriodo = instanteNoFusoDaOficina(somarDias(hoje, DIAS_PARA_PROCURAR_A_PROXIMA_ABERTURA + 1), '00:00', fusoHorario);
   const semana = await buscarHorariosDeFuncionamento(pool, oficinaId);
-  const bloqueiosDeHoje = await listarBloqueiosNoPeriodo(pool, oficinaId, inicioDeHoje, inicioDeAmanha);
+  const bloqueios = await listarBloqueiosNoPeriodo(pool, oficinaId, inicioDeHoje, fimDoPeriodo);
   return {
     endereco: linhaOficina.endereco,
     formasPagamento: linhaOficina.formas_pagamento,
     fusoHorario,
     semana,
-    bloqueiosDeHoje: bloqueiosDeHoje.map((bloqueio) => ({ inicio: bloqueio.inicio, fim: bloqueio.fim })),
+    bloqueiosDosProximosDias: bloqueios.map((bloqueio) => ({ inicio: bloqueio.inicio, fim: bloqueio.fim })),
   };
 }
 
@@ -168,17 +175,27 @@ async function carregarPneusDaMedidaPedida(
   };
 }
 
-/** Grava etapa_atual e contexto_etapa. Devolve false se a conversa não for desta oficina. */
+/**
+ * Grava etapa_atual e contexto_etapa e, quando o aviso de fora do horário foi dado (#17),
+ * aviso_fora_do_horario_em (sem voltar no tempo se uma mensagem chegar fora de ordem).
+ * Devolve false se a conversa não for desta oficina.
+ */
 export async function gravarEtapaDaConversa(
   pool: PoolDeConexoes,
   oficinaId: string,
   conversaId: string,
   novaEtapa: string,
   novoContexto: ContextoDaEtapa,
+  avisoForaDoHorarioDadoEm: Date | null = null,
 ): Promise<boolean> {
+  // GREATEST ignora o null: sem aviso agora, o valor gravado continua o mesmo.
   const resultado = await pool.query(
-    `UPDATE conversa SET etapa_atual = $3, contexto_etapa = $4 WHERE id = $2 AND oficina_id = $1`,
-    [oficinaId, conversaId, novaEtapa, JSON.stringify(novoContexto)],
+    `UPDATE conversa
+        SET etapa_atual = $3,
+            contexto_etapa = $4,
+            aviso_fora_do_horario_em = GREATEST(aviso_fora_do_horario_em, $5::timestamptz)
+      WHERE id = $2 AND oficina_id = $1`,
+    [oficinaId, conversaId, novaEtapa, JSON.stringify(novoContexto), avisoForaDoHorarioDadoEm],
   );
   return resultado.rowCount === 1;
 }

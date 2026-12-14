@@ -28,6 +28,7 @@ import {
 } from './fluxo-pneus.ts';
 import { comecaComSaudacao, ehSaudacao, identificarOpcaoPorPalavraChave } from './entender-texto.ts';
 import { ETAPA_INFORMACOES, montarInformacoesDaOficina, TEXTO_SEM_INFORMACOES, type InformacoesDaOficina } from './fluxo-informacoes.ts';
+import { colocarAvisoNoComeco, montarAvisoForaDoHorario, podeDarOAvisoForaDoHorario } from './fluxo-fora-do-horario.ts';
 
 // Lógica do bot (issue #10): função PURA, sem banco e sem fila. Recebe a mensagem do cliente,
 // o estado da conversa e os dados da oficina, e devolve a resposta e o novo estado da conversa.
@@ -85,11 +86,15 @@ export interface ConversaParaOBot {
   contextoEtapa: ContextoDaEtapa;
   /** Instante da mensagem de entrada anterior do cliente nesta conversa; null se for a primeira (#97). */
   mensagemAnteriorDoClienteEm: Date | null;
+  /** Quando o aviso de fora do horário foi dado nesta conversa; null se nunca (#17). */
+  avisoForaDoHorarioEm: Date | null;
 }
 
 export interface OficinaParaOBot {
   nome: string;
   mensagemBoasVindas: string | null;
+  /** Aviso de fora do horário personalizado (#34); null = texto padrão (#17). */
+  mensagemForaDoHorario: string | null;
   /** Pelo menos um pneu cadastrado, mesmo com quantidade 0. */
   temPneusCadastrados: boolean;
   /** Serviços ativos da oficina, ordenados por nome (#11). */
@@ -99,7 +104,7 @@ export interface OficinaParaOBot {
    * o texto tem uma medida (interpretarMedidaDoPneu) e a oficina tem pneus cadastrados.
    */
   pneusDaMedidaPedida: PneusDaMedidaPedida | null;
-  /** Endereço, formas de pagamento, fuso, horário da semana e bloqueios de hoje (#15). */
+  /** Endereço, formas de pagamento, fuso, horário da semana e bloqueios de hoje até 15 dias à frente (#15, #17). */
   informacoes: InformacoesDaOficina;
 }
 
@@ -109,13 +114,39 @@ export interface EntradaDoBot {
   oficina: OficinaParaOBot;
 }
 
-export interface RespostaDoBot {
+/** A resposta de um fluxo, antes do aviso de fora do horário. */
+interface RespostaDoFluxo {
   conteudo: ConteudoDaMensagem;
   novaEtapa: string;
   novoContexto: ContextoDaEtapa;
 }
 
+export interface RespostaDoBot extends RespostaDoFluxo {
+  /** O aviso de fora do horário foi no começo da resposta: o worker grava conversa.aviso_fora_do_horario_em (#17). */
+  avisoForaDoHorarioDado: boolean;
+}
+
+/**
+ * A resposta do fluxo e, se a oficina estiver fechada, o aviso de fora do horário no começo
+ * dela (#17), no máximo uma vez a cada 12h por conversa. As informações (#15) já mostram a
+ * situação de hoje e vão sem o aviso. Se com o aviso a mensagem passar do limite do WhatsApp,
+ * ela vai sem ele, e o aviso fica para a próxima.
+ */
 export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
+  const { mensagem, conversa, oficina } = entrada;
+  const respostaDoFluxo = responderPeloFluxo(entrada);
+  if (respostaDoFluxo.novaEtapa === ETAPA_INFORMACOES || !podeDarOAvisoForaDoHorario(conversa.avisoForaDoHorarioEm, mensagem.recebidaEm)) {
+    return { ...respostaDoFluxo, avisoForaDoHorarioDado: false };
+  }
+  const aviso = montarAvisoForaDoHorario(mensagem.recebidaEm, oficina.informacoes, oficina.mensagemForaDoHorario, oficina.temPneusCadastrados);
+  const conteudoComAviso = aviso === null ? null : colocarAvisoNoComeco(respostaDoFluxo.conteudo, aviso);
+  if (conteudoComAviso === null) {
+    return { ...respostaDoFluxo, avisoForaDoHorarioDado: false };
+  }
+  return { ...respostaDoFluxo, conteudo: conteudoComAviso, avisoForaDoHorarioDado: true };
+}
+
+function responderPeloFluxo(entrada: EntradaDoBot): RespostaDoFluxo {
   const { mensagem, conversa, oficina } = entrada;
   // Conversa recomeçada (mais de 12h desde a mensagem anterior do cliente): como uma conversa nova.
   const etapaAtual = conversaRecomecou(mensagem, conversa) ? null : conversa.etapaAtual;
@@ -199,7 +230,7 @@ function textoDigitadoPeloCliente(mensagem: MensagemParaOBot): string | null {
 }
 
 /** null quando o id começa com "menu:" mas não é uma opção conhecida. */
-function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot, agora: Date): RespostaDoBot | null {
+function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot, agora: Date): RespostaDoFluxo | null {
   switch (idDaOpcao) {
     case IDS_DO_MENU.precos:
       return mostrarListaDeServicos(oficina, 1, TEXTO_DA_LISTA_DE_SERVICOS);
@@ -221,7 +252,7 @@ function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot, agora
 }
 
 /** Página da lista de serviços; sem serviços ativos, o aviso com o menu. */
-function mostrarListaDeServicos(oficina: OficinaParaOBot, numeroDaPagina: number | null, corpo: string): RespostaDoBot {
+function mostrarListaDeServicos(oficina: OficinaParaOBot, numeroDaPagina: number | null, corpo: string): RespostaDoFluxo {
   if (oficina.servicosAtivos.length === 0) {
     return mostrarMenu(TEXTO_SEM_SERVICOS, oficina);
   }
@@ -233,7 +264,7 @@ function mostrarListaDeServicos(oficina: OficinaParaOBot, numeroDaPagina: number
 }
 
 /** Só serviços ativos desta oficina: qualquer outro id (desativado, apagado, inválido) é indisponível. */
-function mostrarDetalheDoServico(oficina: OficinaParaOBot, servicoId: string): RespostaDoBot {
+function mostrarDetalheDoServico(oficina: OficinaParaOBot, servicoId: string): RespostaDoFluxo {
   const servico = oficina.servicosAtivos.find((servicoAtivo) => servicoAtivo.id === servicoId);
   if (servico === undefined) {
     return mostrarListaDeServicos(oficina, 1, `${TEXTO_SERVICO_INDISPONIVEL}\n\n${TEXTO_DA_LISTA_DE_SERVICOS}`);
@@ -246,7 +277,7 @@ function mostrarDetalheDoServico(oficina: OficinaParaOBot, servicoId: string): R
 }
 
 /** Endereço, horário (com a situação de hoje) e formas de pagamento; nada cadastrado, o aviso com o menu. */
-function mostrarInformacoes(oficina: OficinaParaOBot, agora: Date): RespostaDoBot {
+function mostrarInformacoes(oficina: OficinaParaOBot, agora: Date): RespostaDoFluxo {
   const conteudo = montarInformacoesDaOficina(oficina.informacoes, agora, {
     agendar: IDS_DO_MENU.agendar,
     atendente: IDS_DO_MENU.atendente,
@@ -259,14 +290,14 @@ function mostrarInformacoes(oficina: OficinaParaOBot, agora: Date): RespostaDoBo
 }
 
 /** "Consultar pneu" ou "Outra medida"; sem pneus cadastrados (lista antiga), o aviso com o menu. */
-function pedirMedidaDoPneu(oficina: OficinaParaOBot): RespostaDoBot {
+function pedirMedidaDoPneu(oficina: OficinaParaOBot): RespostaDoFluxo {
   if (!oficina.temPneusCadastrados) {
     return mostrarMenu(TEXTO_SEM_PNEUS_CADASTRADOS, oficina);
   }
   return { conteudo: montarPedidoDaMedida(IDS_DO_MENU.inicio), novaEtapa: ETAPA_AGUARDANDO_MEDIDA_DO_PNEU, novoContexto: {} };
 }
 
-function mostrarResultadoDoPneu(oficina: OficinaParaOBot, medidaDigitada: MedidaDoPneu): RespostaDoBot {
+function mostrarResultadoDoPneu(oficina: OficinaParaOBot, medidaDigitada: MedidaDoPneu): RespostaDoFluxo {
   const pneusDaMedida = oficina.pneusDaMedidaPedida;
   if (pneusDaMedida === null || !mesmaMedida(pneusDaMedida.medida, medidaDigitada)) {
     // carregarDadosParaOBot carrega os pneus da medida do mesmo texto; sem eles, os dados vieram incompletos.
@@ -279,7 +310,7 @@ function mostrarResultadoDoPneu(oficina: OficinaParaOBot, medidaDigitada: Medida
   };
 }
 
-function mostrarMenu(corpo: string, oficina: OficinaParaOBot): RespostaDoBot {
+function mostrarMenu(corpo: string, oficina: OficinaParaOBot): RespostaDoFluxo {
   return { conteudo: montarMenu(corpo, oficina), novaEtapa: ETAPA_MENU, novoContexto: {} };
 }
 

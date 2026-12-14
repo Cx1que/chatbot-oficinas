@@ -25,13 +25,13 @@ import {
 } from './responder-mensagem-do-bot.ts';
 
 /** Oficina sem endereço, formas de pagamento nem horário cadastrados (#15). */
-const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDeHoje: [] };
+const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDosProximosDias: [] };
 
 /** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 
-const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
-const CONVERSA_AGUARDANDO_MEDIDA: ConversaParaOBot = { etapaAtual: ETAPA_AGUARDANDO_MEDIDA_DO_PNEU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
+const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
+const CONVERSA_AGUARDANDO_MEDIDA: ConversaParaOBot = { etapaAtual: ETAPA_AGUARDANDO_MEDIDA_DO_PNEU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
 const BOTOES_DO_RESULTADO = [
   { id: 'menu:atendente', titulo: 'Falar com atendente' },
   { id: 'pneus:outra', titulo: 'Outra medida' },
@@ -47,6 +47,7 @@ function oficinaComPneus(texto: string | null, pneusDaMedida: PneuParaOBot[], se
   return {
     nome: 'Borracharia do Zé',
     mensagemBoasVindas: null,
+    mensagemForaDoHorario: null,
     temPneusCadastrados: true,
     servicosAtivos,
     pneusDaMedidaPedida: medida === null ? null : { medida, pneus: pneusDaMedida },
@@ -57,6 +58,7 @@ function oficinaComPneus(texto: string | null, pneusDaMedida: PneuParaOBot[], se
 const OFICINA_SEM_PNEUS: OficinaParaOBot = {
   nome: 'Borracharia do Zé',
   mensagemBoasVindas: null,
+  mensagemForaDoHorario: null,
   temPneusCadastrados: false,
   servicosAtivos: [],
   pneusDaMedidaPedida: null,
@@ -168,7 +170,7 @@ describe('bot: consulta de pneu por medida (#12)', () => {
     });
 
     it('pneus:outra também pede a medida, em qualquer etapa', () => {
-      const conversa = { etapaAtual: ETAPA_RESULTADO_DO_PNEU, contextoEtapa: { largura: 175, perfil: 65, aro: 14 }, mensagemAnteriorDoClienteEm: null };
+      const conversa = { etapaAtual: ETAPA_RESULTADO_DO_PNEU, contextoEtapa: { largura: 175, perfil: 65, aro: 14 }, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
       const resposta = responderMensagemDoBot({ mensagem: clique('pneus:outra'), conversa, oficina: oficinaComPneus(null, []) });
       assert.equal(exigirBotoes(resposta.conteudo).corpo, TEXTO_PEDIDO_DA_MEDIDA);
       assert.equal(resposta.novaEtapa, ETAPA_AGUARDANDO_MEDIDA_DO_PNEU);
@@ -263,7 +265,7 @@ describe('bot: consulta de pneu por medida (#12)', () => {
 
     it('medida digitada no menu (ou em outra etapa, ou na primeira mensagem) responde direto', () => {
       const pneus = [{ marca: 'Pirelli', precoCentavos: 35000, quantidade: 4 }];
-      for (const conversa of [CONVERSA_NO_MENU, { etapaAtual: ETAPA_ESCOLHENDO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null }, { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null }]) {
+      for (const conversa of [CONVERSA_NO_MENU, { etapaAtual: ETAPA_ESCOLHENDO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null }, { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null }]) {
         const resposta = digitar('tem 175/65 r14?', pneus, conversa);
         assert.equal(exigirBotoes(resposta.conteudo).corpo, 'Temos o pneu 175/65 R14:\n• Pirelli: R$ 350,00 (4 em estoque)', String(conversa.etapaAtual));
         assert.equal(resposta.novaEtapa, ETAPA_RESULTADO_DO_PNEU);
@@ -323,7 +325,7 @@ describe('bot: consulta de pneu por medida (#12)', () => {
     it('oficina sem pneus cadastrados ignora a medida digitada (segue o caminho de sempre)', () => {
       const noMenu = responderMensagemDoBot({ mensagem: texto('175/65 R14'), conversa: CONVERSA_NO_MENU, oficina: OFICINA_SEM_PNEUS });
       assert.equal(exigirLista(noMenu.conteudo).corpo, TEXTO_NAO_ENTENDI);
-      const primeiraMensagem = responderMensagemDoBot({ mensagem: texto('175/65 R14'), conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null }, oficina: OFICINA_SEM_PNEUS });
+      const primeiraMensagem = responderMensagemDoBot({ mensagem: texto('175/65 R14'), conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null }, oficina: OFICINA_SEM_PNEUS });
       assert.equal(exigirLista(primeiraMensagem.conteudo).corpo, mensagemDeBoasVindasPadrao('Borracharia do Zé'));
     });
 

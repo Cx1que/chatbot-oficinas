@@ -22,13 +22,13 @@ import {
 } from './responder-mensagem-do-bot.ts';
 
 /** Oficina sem endereço, formas de pagamento nem horário cadastrados (#15). */
-const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDeHoje: [] };
+const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDosProximosDias: [] };
 
 /** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 
-const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null };
-const CONVERSA_EM_OUTRA_ETAPA: ConversaParaOBot = { etapaAtual: 'escolhendo_horario', contextoEtapa: { servicoId: 'qualquer' }, mensagemAnteriorDoClienteEm: null };
+const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
+const CONVERSA_EM_OUTRA_ETAPA: ConversaParaOBot = { etapaAtual: 'escolhendo_horario', contextoEtapa: { servicoId: 'qualquer' }, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
 const IDS_DO_MENU_SEM_PNEUS = [IDS_DO_MENU.precos, IDS_DO_MENU.agendar, IDS_DO_MENU.informacoes, IDS_DO_MENU.atendente];
 
 function idDoServico(numero: number): string {
@@ -48,7 +48,7 @@ function gerarServicos(quantidade: number): ServicoParaOBot[] {
 }
 
 function oficinaCom(servicosAtivos: ServicoParaOBot[]): OficinaParaOBot {
-  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos, pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
+  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, temPneusCadastrados: false, servicosAtivos, pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
 }
 
 function clicar(idDaOpcaoEscolhida: string, servicosAtivos: ServicoParaOBot[], conversa = CONVERSA_NO_MENU): RespostaDoBot {
@@ -211,7 +211,7 @@ describe('bot: preços e serviços (#11)', () => {
         precoCentavos: 8000,
         duracaoEstimadaMinutos: 40,
       };
-      const resposta = clicar(`servico:${servico.id}`, [servico], { etapaAtual: ETAPA_ESCOLHENDO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null });
+      const resposta = clicar(`servico:${servico.id}`, [servico], { etapaAtual: ETAPA_ESCOLHENDO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null });
       const mensagem = exigirBotoes(resposta.conteudo);
 
       assert.equal(mensagem.corpo, '*Troca de óleo*\nÓleo e filtro inclusos\n\n💰 R$ 80,00\n⏱️ cerca de 40 min');
@@ -294,7 +294,7 @@ describe('bot: preços e serviços (#11)', () => {
     });
 
     it('menu:inicio: o menu com "Como posso ajudar?", sem repetir as boas-vindas', () => {
-      const resposta = clicar(IDS_DO_MENU.inicio, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: { servicoId: idDoServico(1) }, mensagemAnteriorDoClienteEm: null });
+      const resposta = clicar(IDS_DO_MENU.inicio, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: { servicoId: idDoServico(1) }, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null });
       assert.equal(exigirLista(resposta.conteudo).corpo, 'Como posso ajudar?');
       assert.equal(exigirLista(resposta.conteudo).corpo, TEXTO_DO_MENU_SEM_BOAS_VINDAS);
       assert.deepEqual(idsDasLinhas(resposta), IDS_DO_MENU_SEM_PNEUS);
@@ -303,7 +303,7 @@ describe('bot: preços e serviços (#11)', () => {
     });
 
     it('agendar:servico:<uuid>: por enquanto o texto de construção com o menu', () => {
-      const resposta = clicar(`agendar:servico:${idDoServico(1)}`, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null });
+      const resposta = clicar(`agendar:servico:${idDoServico(1)}`, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null });
       assert.equal(exigirLista(resposta.conteudo).corpo, TEXTO_DA_OPCAO_EM_CONSTRUCAO);
       assert.deepEqual(idsDasLinhas(resposta), IDS_DO_MENU_SEM_PNEUS);
       assert.equal(resposta.novaEtapa, ETAPA_MENU);
