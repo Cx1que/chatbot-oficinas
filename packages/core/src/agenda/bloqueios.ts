@@ -194,7 +194,7 @@ function paraBloqueioDaAgenda(linha: LinhaBloqueio): BloqueioDaAgenda {
 }
 
 /** Soma dias a uma data do calendário "AAAA-MM-DD" (sem fuso: é só aritmética de calendário). */
-function somarDias(data: string, quantidadeDeDias: number): string {
+export function somarDias(data: string, quantidadeDeDias: number): string {
   const [ano, mes, dia] = data.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(ano, mes - 1, dia + quantidadeDeDias)).toISOString().slice(0, 10);
 }

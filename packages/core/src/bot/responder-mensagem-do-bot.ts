@@ -27,6 +27,7 @@ import {
   type PneusDaMedidaPedida,
 } from './fluxo-pneus.ts';
 import { comecaComSaudacao, ehSaudacao, identificarOpcaoPorPalavraChave } from './entender-texto.ts';
+import { ETAPA_INFORMACOES, montarInformacoesDaOficina, TEXTO_SEM_INFORMACOES, type InformacoesDaOficina } from './fluxo-informacoes.ts';
 
 // Lógica do bot (issue #10): função PURA, sem banco e sem fila. Recebe a mensagem do cliente,
 // o estado da conversa e os dados da oficina, e devolve a resposta e o novo estado da conversa.
@@ -98,6 +99,8 @@ export interface OficinaParaOBot {
    * o texto tem uma medida (interpretarMedidaDoPneu) e a oficina tem pneus cadastrados.
    */
   pneusDaMedidaPedida: PneusDaMedidaPedida | null;
+  /** Endereço, formas de pagamento, fuso, horário da semana e bloqueios de hoje (#15). */
+  informacoes: InformacoesDaOficina;
 }
 
 export interface EntradaDoBot {
@@ -124,7 +127,7 @@ export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
   // "pneus:outra") vale em qualquer etapa, inclusive numa lista antiga.
   const idDaOpcao = mensagem.idDaOpcaoEscolhida;
   if (idDaOpcao?.startsWith(PREFIXO_DAS_OPCOES_DO_MENU)) {
-    const respostaDaOpcao = responderOpcaoDoMenu(idDaOpcao, oficina);
+    const respostaDaOpcao = responderOpcaoDoMenu(idDaOpcao, oficina, mensagem.recebidaEm);
     if (respostaDaOpcao !== null) {
       return respostaDaOpcao;
     }
@@ -156,7 +159,7 @@ export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
   // Palavra-chave de uma opção do menu: o mesmo tratamento do clique na opção (#97).
   const opcaoPorPalavraChave = textoDigitado !== null ? identificarOpcaoPorPalavraChave(textoDigitado, oficina) : null;
   if (opcaoPorPalavraChave !== null) {
-    return responderOpcaoDoMenu(IDS_DO_MENU[opcaoPorPalavraChave], oficina)!;
+    return responderOpcaoDoMenu(IDS_DO_MENU[opcaoPorPalavraChave], oficina, mensagem.recebidaEm)!;
   }
 
   if (textoDigitado !== null && comecaComSaudacao(textoDigitado)) {
@@ -196,7 +199,7 @@ function textoDigitadoPeloCliente(mensagem: MensagemParaOBot): string | null {
 }
 
 /** null quando o id começa com "menu:" mas não é uma opção conhecida. */
-function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot): RespostaDoBot | null {
+function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot, agora: Date): RespostaDoBot | null {
   switch (idDaOpcao) {
     case IDS_DO_MENU.precos:
       return mostrarListaDeServicos(oficina, 1, TEXTO_DA_LISTA_DE_SERVICOS);
@@ -206,8 +209,7 @@ function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot): Resp
     case IDS_DO_MENU.pneus:
       return pedirMedidaDoPneu(oficina);
     case IDS_DO_MENU.informacoes:
-      // #15 substitui: endereço e horário.
-      return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
+      return mostrarInformacoes(oficina, agora);
     case IDS_DO_MENU.atendente:
       // #16 substitui: falar com atendente.
       return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
@@ -241,6 +243,19 @@ function mostrarDetalheDoServico(oficina: OficinaParaOBot, servicoId: string): R
     novaEtapa: ETAPA_DETALHE_DO_SERVICO,
     novoContexto: { servicoId: servico.id },
   };
+}
+
+/** Endereço, horário (com a situação de hoje) e formas de pagamento; nada cadastrado, o aviso com o menu. */
+function mostrarInformacoes(oficina: OficinaParaOBot, agora: Date): RespostaDoBot {
+  const conteudo = montarInformacoesDaOficina(oficina.informacoes, agora, {
+    agendar: IDS_DO_MENU.agendar,
+    atendente: IDS_DO_MENU.atendente,
+    menu: IDS_DO_MENU.inicio,
+  });
+  if (conteudo === null) {
+    return mostrarMenu(TEXTO_SEM_INFORMACOES, oficina);
+  }
+  return { conteudo, novaEtapa: ETAPA_INFORMACOES, novoContexto: {} };
 }
 
 /** "Consultar pneu" ou "Outra medida"; sem pneus cadastrados (lista antiga), o aviso com o menu. */

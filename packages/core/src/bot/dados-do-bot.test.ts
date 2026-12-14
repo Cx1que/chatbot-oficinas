@@ -4,6 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
 import { carregarDadosParaOBot, gravarEtapaDaConversa } from './dados-do-bot.ts';
 
+/** Oficina nova: sem endereço, formas de pagamento, horário nem bloqueios (#15). */
+const INFORMACOES_SEM_CADASTRO = {
+  endereco: null,
+  formasPagamento: null,
+  fusoHorario: 'America/Sao_Paulo',
+  semana: { dias: [0, 1, 2, 3, 4, 5, 6].map((diaSemana) => ({ diaSemana, faixas: [] })) },
+  bloqueiosDeHoje: [],
+};
 /** Mensagem que não está gravada (id novo): nenhuma mensagem anterior a excluir pelo id. */
 const MENSAGEM_SEM_MEDIDA = { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm: new Date(), mensagemId: randomUUID() };
 
@@ -35,6 +43,8 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
 
   after(async () => {
     const oficinas = [[oficinaAId, oficinaBId]];
+    await pool.query('DELETE FROM bloqueio_agenda WHERE oficina_id = ANY($1)', oficinas);
+    await pool.query('DELETE FROM horario_funcionamento WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM pneu_estoque WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM servico WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM mensagem WHERE oficina_id = ANY($1)', oficinas);
@@ -47,7 +57,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('carrega a oficina e a conversa nova (sem etapa); temPneusCadastrados vira true com um pneu de quantidade 0', async () => {
     const antes = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, MENSAGEM_SEM_MEDIDA);
     assert.deepEqual(antes, {
-      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null },
+      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO },
       conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null },
     });
 
@@ -213,6 +223,75 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     it('com o oficinaId de outra oficina, não lê a conversa nem as mensagens', async () => {
       const qualquerId = randomUUID();
       assert.equal(await carregarDadosParaOBot(pool, oficinaBId, conversaId, mensagemGravada(qualquerId, SEGUNDA_EM)), null);
+    });
+  });
+
+  describe('informações da oficina (#15)', () => {
+    // Segunda, 14/12/2026, 10:00 em São Paulo (UTC-3): o dia local vai de 03:00Z do dia 14 a 03:00Z do dia 15.
+    const AGORA = new Date('2026-12-14T13:00:00Z');
+
+    async function inserirBloqueio(oficinaId: string, inicio: string, fim: string, motivo: string) {
+      await pool.query('INSERT INTO bloqueio_agenda (oficina_id, inicio, fim, motivo) VALUES ($1, $2, $3, $4)', [oficinaId, inicio, fim, motivo]);
+    }
+
+    before(async () => {
+      await pool.query(
+        `UPDATE oficina SET endereco = 'Rua das Flores, 123', formas_pagamento = 'Pix e cartão' WHERE id = $1`,
+        [oficinaAId],
+      );
+      await pool.query(
+        `INSERT INTO horario_funcionamento (oficina_id, dia_semana, hora_abertura, hora_fechamento)
+         VALUES ($1, 1, '08:00', '12:00'), ($1, 1, '13:00', '18:00'), ($1, 6, '08:00', '12:00'), ($2, 1, '07:00', '09:00')`,
+        [oficinaAId, oficinaBId],
+      );
+      await inserirBloqueio(oficinaAId, '2026-12-13T12:00:00Z', '2026-12-14T02:00:00Z', 'ontem: termina 23:00 de ontem');
+      await inserirBloqueio(oficinaAId, '2026-12-13T21:00:00Z', '2026-12-14T03:00:00Z', 'ontem: termina às 00:00 de hoje');
+      await inserirBloqueio(oficinaAId, '2026-12-13T20:00:00Z', '2026-12-14T12:00:00Z', 'começa ontem e termina hoje');
+      await inserirBloqueio(oficinaAId, '2026-12-14T18:00:00Z', '2026-12-14T21:00:00Z', 'tarde de hoje');
+      await inserirBloqueio(oficinaAId, '2026-12-15T01:00:00Z', '2026-12-15T02:00:00Z', 'hoje 22:00 local, amanhã em UTC');
+      await inserirBloqueio(oficinaAId, '2026-12-15T03:00:00Z', '2026-12-15T15:00:00Z', 'amanhã');
+      await inserirBloqueio(oficinaBId, '2026-12-14T13:00:00Z', '2026-12-14T15:00:00Z', 'bloqueio da oficina B');
+    });
+
+    it('traz endereço, formas de pagamento, fuso, a semana e só os bloqueios do dia local de hoje da própria oficina, sem o motivo', async () => {
+      const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, { ...MENSAGEM_SEM_MEDIDA, recebidaEm: AGORA });
+      const informacoes = dados?.oficina.informacoes;
+      assert.equal(informacoes?.endereco, 'Rua das Flores, 123');
+      assert.equal(informacoes?.formasPagamento, 'Pix e cartão');
+      assert.equal(informacoes?.fusoHorario, 'America/Sao_Paulo');
+      assert.deepEqual(
+        informacoes?.semana.dias.filter((dia) => dia.faixas.length > 0),
+        [
+          { diaSemana: 1, faixas: [{ abertura: '08:00', fechamento: '12:00' }, { abertura: '13:00', fechamento: '18:00' }] },
+          { diaSemana: 6, faixas: [{ abertura: '08:00', fechamento: '12:00' }] },
+        ],
+      );
+      assert.deepEqual(informacoes?.bloqueiosDeHoje, [
+        { inicio: new Date('2026-12-13T20:00:00Z'), fim: new Date('2026-12-14T12:00:00Z') },
+        { inicio: new Date('2026-12-14T18:00:00Z'), fim: new Date('2026-12-14T21:00:00Z') },
+        { inicio: new Date('2026-12-15T01:00:00Z'), fim: new Date('2026-12-15T02:00:00Z') },
+      ]);
+    });
+
+    it('a oficina B não vê a semana nem os bloqueios da A', async () => {
+      const resultadoCliente = await pool.query<{ id: string }>(
+        `INSERT INTO cliente (oficina_id, telefone_whatsapp) VALUES ($1, '5511900000006') RETURNING id`,
+        [oficinaBId],
+      );
+      const resultadoConversa = await pool.query<{ id: string }>(
+        `INSERT INTO conversa (oficina_id, cliente_id) VALUES ($1, $2) RETURNING id`,
+        [oficinaBId, resultadoCliente.rows[0]!.id],
+      );
+      const dados = await carregarDadosParaOBot(pool, oficinaBId, resultadoConversa.rows[0]!.id, { ...MENSAGEM_SEM_MEDIDA, recebidaEm: AGORA });
+      const informacoes = dados?.oficina.informacoes;
+      assert.equal(informacoes?.endereco, null);
+      assert.deepEqual(
+        informacoes?.semana.dias.filter((dia) => dia.faixas.length > 0),
+        [{ diaSemana: 1, faixas: [{ abertura: '07:00', fechamento: '09:00' }] }],
+      );
+      assert.deepEqual(informacoes?.bloqueiosDeHoje, [
+        { inicio: new Date('2026-12-14T13:00:00Z'), fim: new Date('2026-12-14T15:00:00Z') },
+      ]);
     });
   });
 });
