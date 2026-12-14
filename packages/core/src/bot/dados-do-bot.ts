@@ -21,6 +21,7 @@ interface LinhaOficinaDoBot {
   nome: string;
   mensagem_boas_vindas: string | null;
   mensagem_fora_do_horario: string | null;
+  aviso_fora_do_horario_ativo: boolean;
   tem_pneus_cadastrados: boolean;
   endereco: string | null;
   formas_pagamento: string | null;
@@ -55,6 +56,7 @@ export async function carregarDadosParaOBot(
     `SELECT nome,
             mensagem_boas_vindas,
             mensagem_fora_do_horario,
+            aviso_fora_do_horario_ativo,
             endereco,
             formas_pagamento,
             fuso_horario,
@@ -82,6 +84,7 @@ export async function carregarDadosParaOBot(
       nome: linhaOficina.nome,
       mensagemBoasVindas: linhaOficina.mensagem_boas_vindas,
       mensagemForaDoHorario: linhaOficina.mensagem_fora_do_horario,
+      avisoForaDoHorarioAtivo: linhaOficina.aviso_fora_do_horario_ativo,
       temPneusCadastrados: linhaOficina.tem_pneus_cadastrados,
       servicosAtivos: servicosAtivos.map((servico) => ({
         id: servico.id,

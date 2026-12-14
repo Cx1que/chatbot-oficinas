@@ -239,6 +239,7 @@ describe('fora do horário (#17)', () => {
         nome: 'Oficina do Zé',
         mensagemBoasVindas: null,
         mensagemForaDoHorario: null,
+        avisoForaDoHorarioAtivo: true,
         temPneusCadastrados: false,
         servicosAtivos: [SERVICO],
         pneusDaMedidaPedida: null,
@@ -298,6 +299,17 @@ describe('fora do horário (#17)', () => {
       const naoEntendi = responder(texto('blablabla'));
       assert.equal(corpo(naoEntendi.conteudo), `${AVISO_SEM_PNEUS}\n\n${TEXTO_NAO_ENTENDI}`);
       assert.equal(naoEntendi.avisoForaDoHorarioDado, true);
+    });
+
+    it('aviso desligado pela oficina: fechada, a resposta é a mesma do horário e o aviso não é marcado', () => {
+      const avisoDesligado = oficina({ avisoForaDoHorarioAtivo: false });
+      for (const mensagem of [texto('oi'), texto('blablabla'), clique(IDS_DO_MENU.precos), clique(IDS_DO_MENU.inicio)]) {
+        const resposta = responder(mensagem, avisoDesligado);
+        assert.deepEqual(resposta, respostaSemAviso(mensagem, avisoDesligado), mensagem.conteudoTexto ?? '');
+        assert.equal(resposta.avisoForaDoHorarioDado, false);
+      }
+      // Ligada de novo, a mesma mensagem leva o aviso.
+      assert.equal(responder(texto('blablabla'), oficina({ avisoForaDoHorarioAtivo: true })).avisoForaDoHorarioDado, true);
     });
 
     it('mensagem personalizada de fora do horário', () => {

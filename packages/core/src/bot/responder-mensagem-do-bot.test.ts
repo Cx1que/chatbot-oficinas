@@ -20,7 +20,7 @@ const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHo
 /** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 
-const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
+const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
 const OFICINA_COM_PNEUS: OficinaParaOBot = { ...OFICINA_SEM_PNEUS, temPneusCadastrados: true };
 const CONVERSA_NOVA: ConversaParaOBot = { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
 const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };

@@ -57,7 +57,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('carrega a oficina e a conversa nova (sem etapa); temPneusCadastrados vira true com um pneu de quantidade 0', async () => {
     const antes = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, MENSAGEM_SEM_MEDIDA);
     assert.deepEqual(antes, {
-      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, mensagemForaDoHorario: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO },
+      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO },
       conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null },
     });
 
@@ -325,6 +325,16 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
       await pool.query(`UPDATE oficina SET mensagem_fora_do_horario = 'Fechados! Voltamos logo.' WHERE id = $1`, [oficinaAId]);
       const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA);
       assert.equal(dados?.oficina.mensagemForaDoHorario, 'Fechados! Voltamos logo.');
+    });
+
+    it('traz se a oficina deixou o aviso ligado ou desligado', async () => {
+      assert.equal((await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA))?.oficina.avisoForaDoHorarioAtivo, true);
+      await pool.query('UPDATE oficina SET aviso_fora_do_horario_ativo = false WHERE id = $1', [oficinaAId]);
+      try {
+        assert.equal((await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA))?.oficina.avisoForaDoHorarioAtivo, false);
+      } finally {
+        await pool.query('UPDATE oficina SET aviso_fora_do_horario_ativo = true WHERE id = $1', [oficinaAId]);
+      }
     });
 
     it('grava aviso_fora_do_horario_em só quando o aviso foi dado, sem voltar no tempo', async () => {

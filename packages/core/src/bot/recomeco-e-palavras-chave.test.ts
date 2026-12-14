@@ -43,6 +43,7 @@ function oficinaPara(mensagem: MensagemParaOBot, temPneusCadastrados = true): Of
     nome: 'Borracharia do Zé',
     mensagemBoasVindas: null,
     mensagemForaDoHorario: null,
+    avisoForaDoHorarioAtivo: true,
     temPneusCadastrados,
     servicosAtivos: [SERVICO],
     pneusDaMedidaPedida: medida === null ? null : { medida, pneus: [{ marca: 'Pirelli', precoCentavos: 35000, quantidade: 4 }] },

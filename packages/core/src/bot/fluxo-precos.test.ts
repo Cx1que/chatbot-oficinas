@@ -48,7 +48,7 @@ function gerarServicos(quantidade: number): ServicoParaOBot[] {
 }
 
 function oficinaCom(servicosAtivos: ServicoParaOBot[]): OficinaParaOBot {
-  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, temPneusCadastrados: false, servicosAtivos, pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
+  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos, pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
 }
 
 function clicar(idDaOpcaoEscolhida: string, servicosAtivos: ServicoParaOBot[], conversa = CONVERSA_NO_MENU): RespostaDoBot {

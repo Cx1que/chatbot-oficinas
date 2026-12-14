@@ -58,6 +58,8 @@ export interface DadosDaOficina {
   mensagemBoasVindas: string | null;
   mensagemForaDoHorario: string | null;
   mensagemAtendimentoHumano: string | null;
+  /** false: fora do horário o bot responde como no horário, sem o aviso de fechado (#17). */
+  avisoForaDoHorarioAtivo: boolean;
 }
 
 /** Campos que o dono pode editar. Ausente = não muda; null ou texto vazio = apaga (exceto nome e nichos). */
@@ -74,6 +76,8 @@ export interface AlteracoesDaOficina {
   mensagemBoasVindas?: string | null;
   mensagemForaDoHorario?: string | null;
   mensagemAtendimentoHumano?: string | null;
+  /** Liga (true) ou desliga (false) o aviso de fora do horário (#17); null não é aceito. */
+  avisoForaDoHorarioAtivo?: boolean;
 }
 
 interface LinhaOficina {
@@ -88,12 +92,13 @@ interface LinhaOficina {
   mensagem_boas_vindas: string | null;
   mensagem_fora_do_horario: string | null;
   mensagem_atendimento_humano: string | null;
+  aviso_fora_do_horario_ativo: boolean;
 }
 
 // nichos::text[]: o driver pg não converte arrays de enum (viriam como o texto "{mecanica}").
 const COLUNAS_PUBLICAS =
   'id, nome, nichos::text[] AS nichos, endereco, formas_pagamento, capacidade_atendimentos_simultaneos, fuso_horario, bot_ativo, ' +
-  'mensagem_boas_vindas, mensagem_fora_do_horario, mensagem_atendimento_humano';
+  'mensagem_boas_vindas, mensagem_fora_do_horario, mensagem_atendimento_humano, aviso_fora_do_horario_ativo';
 
 export async function buscarDadosDaOficina(pool: PoolDeConexoes, oficinaId: string): Promise<DadosDaOficina | null> {
   const resultado = await pool.query<LinhaOficina>(`SELECT ${COLUNAS_PUBLICAS} FROM oficina WHERE id = $1`, [oficinaId]);
@@ -159,10 +164,10 @@ export function validarMensagemPadrao(nomeDaMensagem: string, mensagem: unknown)
 
 /**
  * Altera nome, nichos, endereço, formas de pagamento, capacidade de atendimentos
- * simultâneos, fuso horário e mensagens padrão da oficina. Devolve os dados atualizados,
- * ou null se a oficina não existe. Lança ErroDeValidacao se o nome ficar vazio, os nichos
- * forem inválidos, a capacidade estiver fora de 1 a 20, o fuso não for do Brasil ou uma
- * mensagem passar de 1024 caracteres. O bot é pausado só por alterarBotAtivo.
+ * simultâneos, fuso horário, mensagens padrão e o aviso de fora do horário da oficina.
+ * Devolve os dados atualizados, ou null se a oficina não existe. Lança ErroDeValidacao se o
+ * nome ficar vazio, os nichos forem inválidos, a capacidade estiver fora de 1 a 20, o fuso não
+ * for do Brasil, uma mensagem passar de 1024 caracteres ou o aviso não for true ou false. O bot é pausado só por alterarBotAtivo.
  */
 export async function atualizarDadosDaOficina(
   pool: PoolDeConexoes,
@@ -189,6 +194,9 @@ export async function atualizarDadosDaOficina(
     alteracoes.mensagemAtendimentoHumano !== undefined
       ? validarMensagemPadrao('mensagem de atendimento humano', alteracoes.mensagemAtendimentoHumano)
       : null;
+  if (alteracoes.avisoForaDoHorarioAtivo !== undefined && typeof alteracoes.avisoForaDoHorarioAtivo !== 'boolean') {
+    throw new ErroDeValidacao('avisoForaDoHorarioAtivo precisa ser true ou false');
+  }
 
   // Cada coluna só muda se o campo veio: $n::boolean diz se veio, o valor vem em seguida.
   const resultado = await pool.query<LinhaOficina>(
@@ -205,7 +213,9 @@ export async function atualizarDadosDaOficina(
          mensagem_fora_do_horario =
                             CASE WHEN $16::boolean THEN $17 ELSE mensagem_fora_do_horario END,
          mensagem_atendimento_humano =
-                            CASE WHEN $18::boolean THEN $19 ELSE mensagem_atendimento_humano END
+                            CASE WHEN $18::boolean THEN $19 ELSE mensagem_atendimento_humano END,
+         aviso_fora_do_horario_ativo =
+                            CASE WHEN $20::boolean THEN $21::boolean ELSE aviso_fora_do_horario_ativo END
      WHERE id = $1
      RETURNING ${COLUNAS_PUBLICAS}`,
     [
@@ -228,6 +238,8 @@ export async function atualizarDadosDaOficina(
       mensagemForaDoHorario,
       alteracoes.mensagemAtendimentoHumano !== undefined,
       mensagemAtendimentoHumano,
+      alteracoes.avisoForaDoHorarioAtivo !== undefined,
+      alteracoes.avisoForaDoHorarioAtivo ?? null,
     ],
   );
   return resultado.rows[0] ? paraDadosDaOficina(resultado.rows[0]) : null;
@@ -266,5 +278,6 @@ function paraDadosDaOficina(linha: LinhaOficina): DadosDaOficina {
     mensagemBoasVindas: linha.mensagem_boas_vindas,
     mensagemForaDoHorario: linha.mensagem_fora_do_horario,
     mensagemAtendimentoHumano: linha.mensagem_atendimento_humano,
+    avisoForaDoHorarioAtivo: linha.aviso_fora_do_horario_ativo,
   };
 }

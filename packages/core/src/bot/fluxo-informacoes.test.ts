@@ -275,6 +275,7 @@ describe('bot: informações da oficina (#15)', () => {
         nome: 'Oficina do Zé',
         mensagemBoasVindas: null,
         mensagemForaDoHorario: null,
+        avisoForaDoHorarioAtivo: true,
         temPneusCadastrados: false,
         servicosAtivos: [],
         pneusDaMedidaPedida: null,

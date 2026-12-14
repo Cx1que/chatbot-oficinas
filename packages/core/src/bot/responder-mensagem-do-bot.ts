@@ -95,6 +95,8 @@ export interface OficinaParaOBot {
   mensagemBoasVindas: string | null;
   /** Aviso de fora do horário personalizado (#34); null = texto padrão (#17). */
   mensagemForaDoHorario: string | null;
+  /** false: a oficina desligou o aviso de fora do horário; o bot responde como no horário (#17). */
+  avisoForaDoHorarioAtivo: boolean;
   /** Pelo menos um pneu cadastrado, mesmo com quantidade 0. */
   temPneusCadastrados: boolean;
   /** Serviços ativos da oficina, ordenados por nome (#11). */
@@ -128,14 +130,18 @@ export interface RespostaDoBot extends RespostaDoFluxo {
 
 /**
  * A resposta do fluxo e, se a oficina estiver fechada, o aviso de fora do horário no começo
- * dela (#17), no máximo uma vez a cada 12h por conversa. As informações (#15) já mostram a
+ * dela (#17), no máximo uma vez a cada 12h por conversa, se a oficina não desligou o aviso. As informações (#15) já mostram a
  * situação de hoje e vão sem o aviso. Se com o aviso a mensagem passar do limite do WhatsApp,
  * ela vai sem ele, e o aviso fica para a próxima.
  */
 export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
   const { mensagem, conversa, oficina } = entrada;
   const respostaDoFluxo = responderPeloFluxo(entrada);
-  if (respostaDoFluxo.novaEtapa === ETAPA_INFORMACOES || !podeDarOAvisoForaDoHorario(conversa.avisoForaDoHorarioEm, mensagem.recebidaEm)) {
+  if (
+    !oficina.avisoForaDoHorarioAtivo ||
+    respostaDoFluxo.novaEtapa === ETAPA_INFORMACOES ||
+    !podeDarOAvisoForaDoHorario(conversa.avisoForaDoHorarioEm, mensagem.recebidaEm)
+  ) {
     return { ...respostaDoFluxo, avisoForaDoHorarioDado: false };
   }
   const aviso = montarAvisoForaDoHorario(mensagem.recebidaEm, oficina.informacoes, oficina.mensagemForaDoHorario, oficina.temPneusCadastrados);

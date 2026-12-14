@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
-import { alterarBotAtivo, mensagemDeBoasVindasPadrao, montarMenu, textoPadraoForaDoHorario } from '@oficinabot/core';
+import { alterarBotAtivo, atualizarDadosDaOficina, mensagemDeBoasVindasPadrao, montarMenu, textoPadraoForaDoHorario } from '@oficinabot/core';
 import type { CanalDeMensagens, DadosJobEnvioWhatsapp, DestinoDaMensagem } from '@oficinabot/whatsapp';
 import { processarEnvioWhatsapp } from './processar-envio-whatsapp.ts';
 import { processarWebhookWhatsapp } from './processar-webhook-whatsapp.ts';
@@ -302,6 +302,20 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
       const segundoJob = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(segundaId)}`);
       assert.deepEqual(segundoJob?.data.conteudo, montarMenu(mensagemDeBoasVindasPadrao('Oficina Envio Teste'), { temPneusCadastrados: false }));
       assert.deepEqual(await lerAvisoForaDoHorarioEm(conversaId), await lerCriadoEm(primeiraId));
+    });
+
+    it('fechada com o aviso desligado pela oficina: resposta sem aviso e nada gravado', async () => {
+      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const whatsappMessageId = `wamid.${randomUUID()}`;
+      await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: false });
+      try {
+        await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi', '5511966662222'), responder);
+      } finally {
+        await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: true });
+      }
+      const job = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(whatsappMessageId)}`);
+      assert.deepEqual(job?.data.conteudo, montarMenu(mensagemDeBoasVindasPadrao('Oficina Envio Teste'), { temPneusCadastrados: false }));
+      assert.equal(await lerAvisoForaDoHorarioEm(job!.data.conversaId), null);
     });
 
     it('fechada e com o bot pausado: não responde nem grava o aviso', async () => {
