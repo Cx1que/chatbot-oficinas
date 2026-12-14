@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
 import { carregarDadosParaOBot, gravarEtapaDaConversa } from './dados-do-bot.ts';
 
-const MENSAGEM_SEM_MEDIDA = { conteudoTexto: 'oi', idDaOpcaoEscolhida: null };
+/** Mensagem que não está gravada (id novo): nenhuma mensagem anterior a excluir pelo id. */
+const MENSAGEM_SEM_MEDIDA = { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm: new Date(), mensagemId: randomUUID() };
 
 describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não definida' }, () => {
   const sufixoUnico = randomUUID();
@@ -36,6 +37,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     const oficinas = [[oficinaAId, oficinaBId]];
     await pool.query('DELETE FROM pneu_estoque WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM servico WHERE oficina_id = ANY($1)', oficinas);
+    await pool.query('DELETE FROM mensagem WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM conversa WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM cliente WHERE oficina_id = ANY($1)', oficinas);
     await pool.query('DELETE FROM oficina WHERE id = ANY($1)', oficinas);
@@ -46,7 +48,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     const antes = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, MENSAGEM_SEM_MEDIDA);
     assert.deepEqual(antes, {
       oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null },
-      conversa: { etapaAtual: null, contextoEtapa: {} },
+      conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null },
     });
 
     await pool.query(
@@ -72,7 +74,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('grava a etapa e o contexto, e lê de volta', async () => {
     assert.equal(await gravarEtapaDaConversa(pool, oficinaAId, conversaAId, 'menu', { passo: 1 }), true);
     const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, MENSAGEM_SEM_MEDIDA);
-    assert.deepEqual(dados?.conversa, { etapaAtual: 'menu', contextoEtapa: { passo: 1 } });
+    assert.deepEqual(dados?.conversa, { etapaAtual: 'menu', contextoEtapa: { passo: 1 }, mensagemAnteriorDoClienteEm: null });
   });
 
   it('com o oficinaId de outra oficina, não lê nem grava a conversa', async () => {
@@ -120,7 +122,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
       [oficinaAId, oficinaBId],
     );
 
-    const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, { conteudoTexto: 'tem 175/65 r14?', idDaOpcaoEscolhida: null });
+    const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, { ...MENSAGEM_SEM_MEDIDA, conteudoTexto: 'tem 175/65 r14?', idDaOpcaoEscolhida: null });
 
     assert.deepEqual(dados?.oficina.pneusDaMedidaPedida?.medida, { largura: 175, perfil: 65, aro: 14 });
     assert.deepEqual(
@@ -135,8 +137,8 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('sem medida no texto, ou num clique, não consulta pneus (#12)', async () => {
     for (const mensagem of [
       MENSAGEM_SEM_MEDIDA,
-      { conteudoTexto: null, idDaOpcaoEscolhida: null },
-      { conteudoTexto: '175/65 R14', idDaOpcaoEscolhida: 'menu:pneus' },
+      { ...MENSAGEM_SEM_MEDIDA, conteudoTexto: null, idDaOpcaoEscolhida: null },
+      { ...MENSAGEM_SEM_MEDIDA, conteudoTexto: '175/65 R14', idDaOpcaoEscolhida: 'menu:pneus' },
     ]) {
       const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, mensagem);
       assert.equal(dados?.oficina.pneusDaMedidaPedida, null, JSON.stringify(mensagem));
@@ -149,7 +151,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     try {
       const resultadoCliente = await pool.query<{ id: string }>(`INSERT INTO cliente (oficina_id, telefone_whatsapp) VALUES ($1, '5511900000004') RETURNING id`, [oficinaCId]);
       const resultadoConversa = await pool.query<{ id: string }>(`INSERT INTO conversa (oficina_id, cliente_id) VALUES ($1, $2) RETURNING id`, [oficinaCId, resultadoCliente.rows[0]!.id]);
-      const dados = await carregarDadosParaOBot(pool, oficinaCId, resultadoConversa.rows[0]!.id, { conteudoTexto: '175/65 R14', idDaOpcaoEscolhida: null });
+      const dados = await carregarDadosParaOBot(pool, oficinaCId, resultadoConversa.rows[0]!.id, { ...MENSAGEM_SEM_MEDIDA, conteudoTexto: '175/65 R14', idDaOpcaoEscolhida: null });
       assert.equal(dados?.oficina.temPneusCadastrados, false);
       assert.equal(dados?.oficina.pneusDaMedidaPedida, null);
     } finally {
@@ -157,5 +159,60 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
       await pool.query('DELETE FROM cliente WHERE oficina_id = $1', [oficinaCId]);
       await pool.query('DELETE FROM oficina WHERE id = $1', [oficinaCId]);
     }
+  });
+
+  describe('instante da mensagem anterior do cliente (#97)', () => {
+    const PRIMEIRA_EM = new Date('2026-12-10T09:00:00Z');
+    const RESPOSTA_DO_BOT_EM = new Date('2026-12-10T09:00:05Z');
+    const SEGUNDA_EM = new Date('2026-12-10T21:30:00Z');
+    let conversaId: string;
+
+    async function gravarMensagem(direcao: 'entrada' | 'saida', criadoEm: Date): Promise<string> {
+      const resultado = await pool.query<{ id: string }>(
+        `INSERT INTO mensagem (oficina_id, conversa_id, whatsapp_message_id, direcao, autor, tipo, conteudo_texto, criado_em)
+         VALUES ($1, $2, $3, $4, $5, 'text', 'oi', $6) RETURNING id`,
+        [oficinaAId, conversaId, `wamid.teste-anterior-${randomUUID()}`, direcao, direcao === 'entrada' ? 'cliente' : 'bot', criadoEm],
+      );
+      return resultado.rows[0]!.id;
+    }
+
+    function mensagemGravada(mensagemId: string, recebidaEm: Date) {
+      return { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm, mensagemId };
+    }
+
+    before(async () => {
+      const resultadoCliente = await pool.query<{ id: string }>(
+        `INSERT INTO cliente (oficina_id, telefone_whatsapp) VALUES ($1, '5511900000005') RETURNING id`,
+        [oficinaAId],
+      );
+      const resultadoConversa = await pool.query<{ id: string }>(
+        `INSERT INTO conversa (oficina_id, cliente_id) VALUES ($1, $2) RETURNING id`,
+        [oficinaAId, resultadoCliente.rows[0]!.id],
+      );
+      conversaId = resultadoConversa.rows[0]!.id;
+    });
+
+    it('primeira mensagem: null; a segunda traz o instante da primeira (não o dela nem o da resposta do bot)', async () => {
+      const primeiraId = await gravarMensagem('entrada', PRIMEIRA_EM);
+      const primeira = await carregarDadosParaOBot(pool, oficinaAId, conversaId, mensagemGravada(primeiraId, PRIMEIRA_EM));
+      assert.equal(primeira?.conversa.mensagemAnteriorDoClienteEm, null);
+
+      await gravarMensagem('saida', RESPOSTA_DO_BOT_EM);
+      const segundaId = await gravarMensagem('entrada', SEGUNDA_EM);
+      // Como o registrarMensagemRecebida faz antes do bot rodar.
+      await pool.query('UPDATE conversa SET ultima_mensagem_em = $2 WHERE id = $1', [conversaId, SEGUNDA_EM]);
+
+      const segunda = await carregarDadosParaOBot(pool, oficinaAId, conversaId, mensagemGravada(segundaId, SEGUNDA_EM));
+      assert.deepEqual(segunda?.conversa.mensagemAnteriorDoClienteEm, PRIMEIRA_EM);
+
+      // Repetição da primeira (duplicada com resposta pendente) depois da segunda: continua sem anterior.
+      const primeiraDeNovo = await carregarDadosParaOBot(pool, oficinaAId, conversaId, mensagemGravada(primeiraId, PRIMEIRA_EM));
+      assert.equal(primeiraDeNovo?.conversa.mensagemAnteriorDoClienteEm, null);
+    });
+
+    it('com o oficinaId de outra oficina, não lê a conversa nem as mensagens', async () => {
+      const qualquerId = randomUUID();
+      assert.equal(await carregarDadosParaOBot(pool, oficinaBId, conversaId, mensagemGravada(qualquerId, SEGUNDA_EM)), null);
+    });
   });
 });

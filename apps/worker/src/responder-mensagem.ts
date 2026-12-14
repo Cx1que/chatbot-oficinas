@@ -37,12 +37,22 @@ export function criarResponderMensagem(opcoes: {
 }): ResponderMensagem {
   return async (mensagemRegistrada) => {
     const { oficinaId, conversaId, evento } = mensagemRegistrada;
-    const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, evento);
+    const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, {
+      conteudoTexto: evento.conteudoTexto,
+      idDaOpcaoEscolhida: evento.idDaOpcaoEscolhida,
+      recebidaEm: evento.recebidaEm,
+      mensagemId: mensagemRegistrada.mensagemId,
+    });
     if (dadosParaOBot === null) {
       throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
     }
     const respostaDoBot = responderMensagemDoBot({
-      mensagem: { tipo: evento.tipo, conteudoTexto: evento.conteudoTexto, idDaOpcaoEscolhida: evento.idDaOpcaoEscolhida },
+      mensagem: {
+        tipo: evento.tipo,
+        conteudoTexto: evento.conteudoTexto,
+        idDaOpcaoEscolhida: evento.idDaOpcaoEscolhida,
+        recebidaEm: evento.recebidaEm,
+      },
       conversa: dadosParaOBot.conversa,
       oficina: dadosParaOBot.oficina,
     });

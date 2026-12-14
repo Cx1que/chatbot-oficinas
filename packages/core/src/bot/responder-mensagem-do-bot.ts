@@ -26,6 +26,7 @@ import {
   type MedidaDoPneu,
   type PneusDaMedidaPedida,
 } from './fluxo-pneus.ts';
+import { comecaComSaudacao, ehSaudacao, identificarOpcaoPorPalavraChave } from './entender-texto.ts';
 
 // Lógica do bot (issue #10): função PURA, sem banco e sem fila. Recebe a mensagem do cliente,
 // o estado da conversa e os dados da oficina, e devolve a resposta e o novo estado da conversa.
@@ -48,8 +49,12 @@ export const IDS_DO_MENU = {
 
 const PREFIXO_DAS_OPCOES_DO_MENU = 'menu:';
 
-/** Saudações que reabrem o menu, já normalizadas (minúsculas, sem acento). */
-export const SAUDACOES_QUE_REABREM_O_MENU = ['menu', 'oi', 'ola', 'inicio', 'bom dia', 'boa tarde', 'boa noite'] as const;
+/**
+ * Depois de mais de 12h sem mensagem do cliente, a conversa recomeça (#97): a etapa e o
+ * contexto anteriores são ignorados. A conversa não é encerrada no banco (isso é da #16/#21).
+ */
+export const INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS = 12;
+const INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_MILISSEGUNDOS = INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS * 60 * 60 * 1000;
 
 export const TEXTO_DA_OPCAO_EM_CONSTRUCAO = 'Essa opção ainda está em construção. Escolha outra:';
 export const TEXTO_NAO_ENTENDI = 'Não entendi 😅 Escolha uma das opções:';
@@ -69,12 +74,16 @@ export interface MensagemParaOBot {
   conteudoTexto: string | null;
   /** Id do botão ou da linha da lista clicada; null nos outros tipos. */
   idDaOpcaoEscolhida: string | null;
+  /** Instante em que o cliente mandou esta mensagem. */
+  recebidaEm: Date;
 }
 
 export interface ConversaParaOBot {
   /** null na primeira mensagem da conversa. */
   etapaAtual: string | null;
   contextoEtapa: ContextoDaEtapa;
+  /** Instante da mensagem de entrada anterior do cliente nesta conversa; null se for a primeira (#97). */
+  mensagemAnteriorDoClienteEm: Date | null;
 }
 
 export interface OficinaParaOBot {
@@ -105,9 +114,12 @@ export interface RespostaDoBot {
 
 export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
   const { mensagem, conversa, oficina } = entrada;
+  // Conversa recomeçada (mais de 12h desde a mensagem anterior do cliente): como uma conversa nova.
+  const etapaAtual = conversaRecomecou(mensagem, conversa) ? null : conversa.etapaAtual;
+  const textoDigitado = textoDigitadoPeloCliente(mensagem);
 
-  // Ordem: cliques → saudações → medida de pneu → etapa de pedido da medida → primeira
-  // mensagem → "não entendi".
+  // Ordem: cliques → saudação exata → medida de pneu → palavra-chave → começa com saudação →
+  // etapa de pedido da medida → primeira mensagem ou conversa recomeçada → "não entendi".
   // Clique numa opção ("menu:*", "servico:*", "servicos:pagina:*", "agendar:servico:*",
   // "pneus:outra") vale em qualquer etapa, inclusive numa lista antiga.
   const idDaOpcao = mensagem.idDaOpcaoEscolhida;
@@ -131,17 +143,27 @@ export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
     return pedirMedidaDoPneu(oficina);
   }
 
-  if (ehSaudacaoQueReabreOMenu(mensagem)) {
+  if (textoDigitado !== null && ehSaudacao(textoDigitado)) {
     return mostrarMenu(boasVindasDaOficina(oficina), oficina);
   }
 
   // Medida digitada em qualquer etapa, desde que a oficina tenha pneus cadastrados.
-  const medidaDigitada = idDaOpcao === null && mensagem.conteudoTexto !== null ? interpretarMedidaDoPneu(mensagem.conteudoTexto) : null;
+  const medidaDigitada = textoDigitado !== null ? interpretarMedidaDoPneu(textoDigitado) : null;
   if (medidaDigitada !== null && oficina.temPneusCadastrados) {
     return mostrarResultadoDoPneu(oficina, medidaDigitada);
   }
 
-  if (conversa.etapaAtual === ETAPA_AGUARDANDO_MEDIDA_DO_PNEU && idDaOpcao === null) {
+  // Palavra-chave de uma opção do menu: o mesmo tratamento do clique na opção (#97).
+  const opcaoPorPalavraChave = textoDigitado !== null ? identificarOpcaoPorPalavraChave(textoDigitado, oficina) : null;
+  if (opcaoPorPalavraChave !== null) {
+    return responderOpcaoDoMenu(IDS_DO_MENU[opcaoPorPalavraChave], oficina)!;
+  }
+
+  if (textoDigitado !== null && comecaComSaudacao(textoDigitado)) {
+    return mostrarMenu(boasVindasDaOficina(oficina), oficina);
+  }
+
+  if (etapaAtual === ETAPA_AGUARDANDO_MEDIDA_DO_PNEU && idDaOpcao === null) {
     if (!oficina.temPneusCadastrados) {
       return mostrarMenu(TEXTO_SEM_PNEUS_CADASTRADOS, oficina);
     }
@@ -152,13 +174,25 @@ export function responderMensagemDoBot(entrada: EntradaDoBot): RespostaDoBot {
     };
   }
 
-  if (conversa.etapaAtual === null) {
+  if (etapaAtual === null) {
     return mostrarMenu(boasVindasDaOficina(oficina), oficina);
   }
 
   // Texto livre, figurinha, áudio, imagem ou id desconhecido.
   // Ignorar "ok"/figurinhas e limitar respostas é da #18.
   return mostrarMenu(TEXTO_NAO_ENTENDI, oficina);
+}
+
+function conversaRecomecou(mensagem: MensagemParaOBot, conversa: ConversaParaOBot): boolean {
+  if (conversa.mensagemAnteriorDoClienteEm === null) {
+    return false;
+  }
+  return mensagem.recebidaEm.getTime() - conversa.mensagemAnteriorDoClienteEm.getTime() > INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_MILISSEGUNDOS;
+}
+
+/** O texto digitado pelo cliente; null num clique ou numa mensagem sem texto. */
+function textoDigitadoPeloCliente(mensagem: MensagemParaOBot): string | null {
+  return mensagem.idDaOpcaoEscolhida === null ? mensagem.conteudoTexto : null;
 }
 
 /** null quando o id começa com "menu:" mas não é uma opção conhecida. */
@@ -250,21 +284,4 @@ export function montarMenu(corpo: string, oficina: Pick<OficinaParaOBot, 'temPne
 
 function boasVindasDaOficina(oficina: OficinaParaOBot): string {
   return oficina.mensagemBoasVindas ?? mensagemDeBoasVindasPadrao(oficina.nome);
-}
-
-function ehSaudacaoQueReabreOMenu(mensagem: MensagemParaOBot): boolean {
-  if (mensagem.idDaOpcaoEscolhida !== null || mensagem.conteudoTexto === null) {
-    return false;
-  }
-  return (SAUDACOES_QUE_REABREM_O_MENU as readonly string[]).includes(normalizarTexto(mensagem.conteudoTexto));
-}
-
-/** Minúsculas, sem acentos, sem espaços e pontuação nas pontas, espaços internos únicos. */
-export function normalizarTexto(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '')
-    .replace(/\s+/g, ' ');
 }
