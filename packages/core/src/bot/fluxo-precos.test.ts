@@ -42,7 +42,7 @@ function gerarServicos(quantidade: number): ServicoParaOBot[] {
 }
 
 function oficinaCom(servicosAtivos: ServicoParaOBot[]): OficinaParaOBot {
-  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos };
+  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos, pneusDaMedidaPedida: null };
 }
 
 function clicar(idDaOpcaoEscolhida: string, servicosAtivos: ServicoParaOBot[], conversa = CONVERSA_NO_MENU): RespostaDoBot {

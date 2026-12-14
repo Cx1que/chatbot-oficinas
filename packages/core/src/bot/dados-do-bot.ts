@@ -1,6 +1,8 @@
 import type { PoolDeConexoes } from '@oficinabot/banco';
+import { listarPneus } from '../pneus/pneus.ts';
 import { listarServicos } from '../servicos/servicos.ts';
-import type { ContextoDaEtapa, ConversaParaOBot, OficinaParaOBot } from './responder-mensagem-do-bot.ts';
+import { interpretarMedidaDoPneu, type PneusDaMedidaPedida } from './fluxo-pneus.ts';
+import type { ContextoDaEtapa, ConversaParaOBot, MensagemParaOBot, OficinaParaOBot } from './responder-mensagem-do-bot.ts';
 
 // Carrega o que responderMensagemDoBot precisa e grava o novo estado da conversa.
 // Isolamento por oficina: assinatura (pool, oficinaId, ...) e oficina_id no WHERE de cada consulta.
@@ -21,11 +23,15 @@ interface LinhaConversaDoBot {
   contexto_etapa: ContextoDaEtapa;
 }
 
-/** null se a oficina ou a conversa não existir (ou a conversa for de outra oficina). */
+/**
+ * null se a oficina ou a conversa não existir (ou a conversa for de outra oficina).
+ * A mensagem decide o que mais carregar: os pneus só quando o texto traz uma medida (#12).
+ */
 export async function carregarDadosParaOBot(
   pool: PoolDeConexoes,
   oficinaId: string,
   conversaId: string,
+  mensagem: Pick<MensagemParaOBot, 'conteudoTexto' | 'idDaOpcaoEscolhida'>,
 ): Promise<DadosParaOBot | null> {
   const resultadoOficina = await pool.query<LinhaOficinaDoBot>(
     `SELECT nome,
@@ -46,6 +52,7 @@ export async function carregarDadosParaOBot(
   }
   // Serviços ativos, ordenados por nome: preço e duração lidos do banco a cada mensagem (#11).
   const servicosAtivos = await listarServicos(pool, oficinaId, { ativo: true });
+  const pneusDaMedidaPedida = linhaOficina.tem_pneus_cadastrados ? await carregarPneusDaMedidaPedida(pool, oficinaId, mensagem) : null;
   return {
     oficina: {
       nome: linhaOficina.nome,
@@ -59,8 +66,29 @@ export async function carregarDadosParaOBot(
         precoCentavos: servico.precoCentavos,
         duracaoEstimadaMinutos: servico.duracaoEstimadaMinutos,
       })),
+      pneusDaMedidaPedida,
     },
     conversa: { etapaAtual: linhaConversa.etapa_atual, contextoEtapa: linhaConversa.contexto_etapa },
+  };
+}
+
+/** Pneus (inclusive zerados) da medida digitada; null se a mensagem não for texto com medida. */
+async function carregarPneusDaMedidaPedida(
+  pool: PoolDeConexoes,
+  oficinaId: string,
+  mensagem: Pick<MensagemParaOBot, 'conteudoTexto' | 'idDaOpcaoEscolhida'>,
+): Promise<PneusDaMedidaPedida | null> {
+  if (mensagem.idDaOpcaoEscolhida !== null || mensagem.conteudoTexto === null) {
+    return null;
+  }
+  const medida = interpretarMedidaDoPneu(mensagem.conteudoTexto);
+  if (medida === null) {
+    return null;
+  }
+  const pneus = await listarPneus(pool, oficinaId, medida);
+  return {
+    medida,
+    pneus: pneus.map((pneu) => ({ marca: pneu.marca, precoCentavos: pneu.precoCentavos, quantidade: pneu.quantidade })),
   };
 }
 

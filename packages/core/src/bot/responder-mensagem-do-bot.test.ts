@@ -14,7 +14,7 @@ import {
   type OficinaParaOBot,
 } from './responder-mensagem-do-bot.ts';
 
-const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [] };
+const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null };
 const OFICINA_COM_PNEUS: OficinaParaOBot = { ...OFICINA_SEM_PNEUS, temPneusCadastrados: true };
 const CONVERSA_NOVA: ConversaParaOBot = { etapaAtual: null, contextoEtapa: {} };
 const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {} };
@@ -86,8 +86,8 @@ describe('bot: menu inicial (#10)', () => {
   });
 
   it('cada opção "menu:*" ainda sem fluxo responde o texto de construção com o menu, na etapa "menu"', () => {
-    // menu:precos ganhou o fluxo na #11 (testes em fluxo-precos.test.ts).
-    for (const idDaOpcao of IDS_DO_MENU_COM_PNEUS.filter((id) => id !== IDS_DO_MENU.precos)) {
+    // menu:precos ganhou o fluxo na #11 (fluxo-precos.test.ts) e menu:pneus na #12 (fluxo-pneus.test.ts).
+    for (const idDaOpcao of IDS_DO_MENU_COM_PNEUS.filter((id) => id !== IDS_DO_MENU.precos && id !== IDS_DO_MENU.pneus)) {
       const resposta = responderMensagemDoBot({ mensagem: cliqueNaLista(idDaOpcao), conversa: CONVERSA_NO_MENU, oficina: OFICINA_COM_PNEUS });
       const lista = exigirLista(resposta.conteudo);
       assert.equal(lista.corpo, 'Essa opção ainda está em construção. Escolha outra:', `opção: ${idDaOpcao}`);

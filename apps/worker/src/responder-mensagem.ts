@@ -37,7 +37,7 @@ export function criarResponderMensagem(opcoes: {
 }): ResponderMensagem {
   return async (mensagemRegistrada) => {
     const { oficinaId, conversaId, evento } = mensagemRegistrada;
-    const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId);
+    const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, evento);
     if (dadosParaOBot === null) {
       throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
     }
