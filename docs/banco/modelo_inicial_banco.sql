@@ -209,6 +209,7 @@ CREATE TABLE conversa (
     quantidade_respostas_bot    INTEGER NOT NULL DEFAULT 0,
     janela_atendimento_expira_em TIMESTAMPTZ,    -- última msg do cliente + 24h
     ultima_mensagem_em          TIMESTAMPTZ,
+    aviso_fora_do_horario_em    TIMESTAMPTZ,     -- último aviso de fechado (#17); repete depois de 12h
     encerrada_em                TIMESTAMPTZ,
     criado_em                   TIMESTAMPTZ NOT NULL DEFAULT now()
 );

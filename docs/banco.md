@@ -15,7 +15,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 | MVP | `veiculo` | cliente_id, modelo, ano, placa (opcional). |
 | MVP | `agendamento` | O card: cliente, veículo, serviço, inicio, fim, status, origem (bot/painel), descricao_problema. |
 | MVP | `anexo_agendamento` | Fotos/arquivos do cliente ligados ao card: arquivo_url, tipo_conteudo. |
-| MVP | `conversa` | Estado do atendimento: etapa_atual, contexto_etapa (JSONB), atendida_por_humano, contador de respostas do bot, expiração da janela de 24h. |
+| MVP | `conversa` | Estado do atendimento: etapa_atual, contexto_etapa (JSONB), atendida_por_humano, contador de respostas do bot, expiração da janela de 24h, aviso_fora_do_horario_em (quando o bot avisou que a oficina estava fechada; o aviso só se repete mais de 12h depois, #17). |
 | MVP | `mensagem` | Histórico: whatsapp_message_id (UNIQUE, idempotência), direção, autor, tipo, texto/transcrição, mídia, categoria_cobranca, status_entrega. |
 | V2 | `orcamento` | 1:1 com agendamento: valor_centavos, descrição, status (rascunho, enviado, aprovado, recusado), pdf_url, quem preencheu, datas de envio e resposta. |
 
