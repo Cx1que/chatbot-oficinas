@@ -41,6 +41,7 @@ CREATE TABLE oficina (
     mensagem_boas_vindas            TEXT,
     mensagem_fora_do_horario        TEXT,
     mensagem_atendimento_humano     TEXT,
+    aviso_fora_do_horario_ativo     BOOLEAN NOT NULL DEFAULT TRUE, -- false: sem aviso de fechado (#17)
     -- Dados da conexão com a Cloud API
     whatsapp_numero_exibicao        TEXT,
     whatsapp_phone_number_id        TEXT UNIQUE,
