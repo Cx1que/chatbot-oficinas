@@ -202,11 +202,13 @@ A estrutura que os fluxos do bot (#11, #12, #13, #15, #16, #17, #18) vão usar.
 - **Boas-vindas:** `oficina.mensagem_boas_vindas` (#34) ou o padrão `mensagemDeBoasVindasPadrao(nome)`, exportado no core para o painel poder mostrá-lo: "Olá! 👋 Bem-vindo(a) à {nome}. Como posso ajudar?".
 - **Regras, nesta ordem:**
   1. Clique numa opção (`idDaOpcaoEscolhida` começando com `menu:`, `servico:`, `servicos:pagina:` ou `agendar:servico:`, ou o id `pneus:outra`) vale **em qualquer etapa**, inclusive numa lista antiga que ficou no histórico: vai direto para a opção.
-  2. Saudação (`menu`, `oi`, `olá`, `início`, `bom dia`, `boa tarde`, `boa noite`, sem diferenciar maiúsculas e acentos, ignorando espaços e pontuação nas pontas): boas-vindas + menu.
+  2. Mensagem que é só uma saudação (veja "Saudações" abaixo): boas-vindas + menu.
   3. Medida de pneu digitada, em qualquer etapa, se a oficina tiver pneus cadastrados: o resultado da consulta (#12).
-  4. Etapa `aguardando_medida_do_pneu` e mensagem que não é clique: o pedido da medida de novo (#12).
-  5. Conversa sem etapa (primeira mensagem): boas-vindas + menu.
-  6. Qualquer outra coisa (texto livre, figurinha, áudio, imagem, id desconhecido): "Não entendi 😅 Escolha uma das opções:" + menu, numa mensagem só.
+  4. Palavra-chave de uma opção do menu: o mesmo tratamento do clique na opção (#97).
+  5. Mensagem que começa com uma saudação ("Oi, tudo bem?"): boas-vindas + menu (#97).
+  6. Etapa `aguardando_medida_do_pneu` e mensagem que não é clique: o pedido da medida de novo (#12).
+  7. Conversa sem etapa (primeira mensagem) ou recomeçada depois de 12h: boas-vindas + menu.
+  8. Qualquer outra coisa (texto livre, figurinha, áudio, imagem, id desconhecido): "Não entendi 😅 Escolha uma das opções:" + menu, numa mensagem só.
 - **Placeholders até cada fluxo:** por enquanto cada opção ainda sem fluxo responde "Essa opção ainda está em construção. Escolha outra:" com o menu, e a etapa fica `'menu'`. O `switch` de `responderOpcaoDoMenu` marca o ponto que cada issue substitui (#13 agendamento, #15 informações, #16 atendente).
 - **Fora daqui:** ignorar "ok"/figurinhas e limitar as respostas do bot é da #18; fora do horário é da #17.
 - **No worker** (`apps/worker/src/responder-mensagem.ts`): carrega os dados, chama a função pura, enfileira o envio com o `jobId` determinístico e **só depois** grava a nova etapa. Se o processo cair entre enfileirar e gravar a etapa, a resposta ainda não foi marcada como decidida: a repetição do job do webhook decide de novo a partir da etapa antiga (mesmo resultado), o `jobId` descarta o segundo envio e a etapa é gravada. A checagem do bot pausado continua antes de tudo, em `processar-webhook-whatsapp.ts`.
@@ -222,6 +224,15 @@ A estrutura que os fluxos do bot (#11, #12, #13, #15, #16, #17, #18) vão usar.
 - **Serviço indisponível:** o id só é aceito se estiver entre os ativos desta oficina. Desativado, apagado, de outra oficina, inválido ou de uma lista antiga: "Esse serviço não está mais disponível." no corpo da lista atual (uma mensagem só).
 - **Sem serviços ativos:** "No momento não temos a tabela de preços por aqui. Fale com um atendente ou escolha outra opção:" com o menu.
 - **Onde cada id leva:** `menu:precos` → página 1 da lista; `servicos:pagina:<n>` → página n; `servico:<uuid>` → detalhe; `agendar:servico:<uuid>` → por enquanto o texto de construção com o menu (a #13 substitui e usa o `servicoId`); `menu:inicio` → o menu com "Como posso ajudar?", sem repetir as boas-vindas (está em `IDS_DO_MENU`, mas não tem linha no menu). Todos valem em qualquer etapa.
+
+### Recomeço da conversa, saudações e palavras-chave (issue #97)
+
+- **Recomeço depois de 12h** (`INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS`): a função do bot recebe o instante da mensagem atual (`mensagem.recebidaEm`) e o da mensagem de entrada anterior do cliente na conversa (`conversa.mensagemAnteriorDoClienteEm`, null na primeira). Com mais de 12h entre as duas, a etapa e o contexto anteriores são ignorados (como uma conversa sem etapa) e o resto da ordem vale normalmente: clique, medida ou palavra-chave respondem direto; o resto recebe boas-vindas + menu. A nova etapa substitui a antiga. **Nenhuma conversa é encerrada nem criada no banco** por isso (encerrar é da #16/#21): o recomeço é só uma decisão da função do bot.
+- **De onde vem o instante anterior:** `carregarDadosParaOBot` consulta `max(criado_em)` das mensagens de **entrada** da conversa (`oficina_id` no WHERE), excluindo a própria mensagem pelo id e só até o instante dela (índice `(conversa_id, criado_em)`). Não usa `conversa.ultima_mensagem_em`, que o `registrarMensagemRecebida` já atualizou com a mensagem atual antes de o bot rodar. Mensagens de saída do bot não contam. Vale também para a duplicada com resposta pendente e para uma mensagem entregue fora de ordem.
+- **Saudações** (`bot/entender-texto.ts`, sobre o texto normalizado com `normalizarTexto`): `oi` (também `oii`, `oiii`, `oie`), `ola`, `opa`, `e ai`, `eai`, `bom dia`, `boa tarde`, `boa noite`, `menu`, `inicio`. Só a saudação ou uma mensagem que **começa** com ela seguida de espaço ou pontuação ("Oi, tudo bem?", "Boa tarde pessoal") recebe boas-vindas + menu, inclusive na etapa `aguardando_medida_do_pneu`; "oito" e "boato" não são saudação. Se a mensagem também tem medida ou palavra-chave, essas vêm antes ("Oi, quanto custa?" abre os preços).
+- **Palavras-chave das opções do menu** (`identificarOpcaoPorPalavraChave`, uma constante por opção): casam só **palavras inteiras** no texto normalizado ("pneu" não casa com "pneumatico"). Atendente: atendente, falar com alguém, falar com uma pessoa, pessoa, humano. Pneus: pneu, pneus (só se a oficina tiver pneus cadastrados). Agendar: agendar, agendamento, marcar, horário livre, horários livres, vaga. Informações: endereço, onde fica, localização, como chegar, que horas abre, abre, fecha, aberto, aberta, funciona, funcionamento, pagamento, pix, cartão. Preços: preço, preços, valor, valores, quanto custa, quanto fica, quanto é, tabela, serviço, serviços, orçamento.
+- **Prioridade** quando o texto tem mais de uma opção: atendente, pneus, agendar, informações, preços ("quanto custa pneu" → pneus; "quero falar com atendente sobre o preço" → atendente). A palavra-chave reaproveita `responderOpcaoDoMenu`: preços abre a lista (#11), pneus pede a medida (#12) e as demais seguem o placeholder até o fluxo de cada uma existir, quando passam a funcionar sozinhas.
+- **Entendimento livre continua para a V2:** frases que não casam com saudação, medida ou palavra-chave (e áudio) seguem recebendo "Não entendi" com o menu. O LLM da V2 entra como fallback, via tool calling, sem decidir preço, prazo ou diagnóstico.
 
 ### Consulta de pneu por medida (issue #12)
 
