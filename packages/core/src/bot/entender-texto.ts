@@ -33,7 +33,7 @@ export function comecaComSaudacao(texto: string): boolean {
 }
 
 // Palavras-chave de cada opção do menu, já normalizadas. Casam só como palavras inteiras.
-export const PALAVRAS_CHAVE_DO_ATENDENTE = ['atendente', 'falar com alguem', 'falar com uma pessoa', 'pessoa', 'humano'] as const;
+export const PALAVRAS_CHAVE_DO_ATENDENTE = ['atendente', 'falar com alguem', 'falar com uma pessoa', 'humano'] as const;
 export const PALAVRAS_CHAVE_DOS_PNEUS = ['pneu', 'pneus'] as const;
 export const PALAVRAS_CHAVE_DO_AGENDAMENTO = ['agendar', 'agendamento', 'marcar', 'horario livre', 'horarios livres', 'vaga'] as const;
 export const PALAVRAS_CHAVE_DAS_INFORMACOES = [
@@ -42,12 +42,13 @@ export const PALAVRAS_CHAVE_DAS_INFORMACOES = [
   'localizacao',
   'como chegar',
   'que horas abre',
-  'abre',
-  'fecha',
-  'aberto',
-  'aberta',
-  'funciona',
-  'funcionamento',
+  'que horas fecha',
+  'horario de funcionamento',
+  'esta aberto',
+  'ta aberto',
+  'estao abertos',
+  'esta aberta',
+  'ta aberta',
   'pagamento',
   'pix',
   'cartao',

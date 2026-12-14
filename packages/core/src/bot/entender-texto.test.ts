@@ -20,7 +20,7 @@ const PALAVRAS_COMO_O_CLIENTE_ESCREVE: { opcao: OpcaoDoMenuPorPalavraChave; norm
   {
     opcao: 'atendente',
     normalizadas: PALAVRAS_CHAVE_DO_ATENDENTE,
-    escritas: ['ATENDENTE', 'Falar com alguém', 'falar com UMA pessoa', 'Pessoa', 'Humano'],
+    escritas: ['ATENDENTE', 'Falar com alguém', 'falar com UMA pessoa', 'Humano'],
   },
   { opcao: 'pneus', normalizadas: PALAVRAS_CHAVE_DOS_PNEUS, escritas: ['Pneu', 'PNEUS'] },
   {
@@ -37,12 +37,13 @@ const PALAVRAS_COMO_O_CLIENTE_ESCREVE: { opcao: OpcaoDoMenuPorPalavraChave; norm
       'Localização',
       'Como chegar',
       'Que horas abre',
-      'ABRE',
-      'Fecha',
-      'Aberto',
-      'Aberta',
-      'Funciona',
-      'Funcionamento',
+      'Que horas FECHA',
+      'Horário de funcionamento',
+      'Está aberto',
+      'tá aberto',
+      'Estão abertos',
+      'ESTÁ ABERTA',
+      'Tá aberta',
       'Pagamento',
       'PIX',
       'Cartão',
@@ -106,6 +107,17 @@ describe('entendimento do texto livre (#97)', () => {
     it('oficina sem pneus cadastrados: "pneu" não leva a pneus (segue para a próxima opção)', () => {
       assert.equal(identificarOpcaoPorPalavraChave('pneu', SEM_PNEUS), null);
       assert.equal(identificarOpcaoPorPalavraChave('quanto custa pneu', SEM_PNEUS), 'precos');
+    });
+
+    it('problema ou contexto do cliente não é pedido de informação nem de atendente', () => {
+      for (const mensagem of ['o ar condicionado nao funciona', 'a porta nao fecha', 'o capo nao abre', 'uma pessoa me indicou voces']) {
+        assert.equal(identificarOpcaoPorPalavraChave(mensagem, COM_PNEUS), null, mensagem);
+      }
+    });
+
+    it('"que horas fecha?" e "vocês estão abertos?" casam com informações', () => {
+      assert.equal(identificarOpcaoPorPalavraChave('que horas fecha?', COM_PNEUS), 'informacoes');
+      assert.equal(identificarOpcaoPorPalavraChave('vocês estão abertos?', COM_PNEUS), 'informacoes');
     });
 
     it('texto sem palavra-chave: null', () => {
