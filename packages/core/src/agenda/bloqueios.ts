@@ -1,4 +1,4 @@
-import type { PoolDeConexoes } from '@oficinabot/banco';
+import type { ConexaoDoBanco, PoolDeConexoes } from '@oficinabot/banco';
 import { ErroDeValidacao } from '../erros.ts';
 import { ehUuid } from '../identificadores.ts';
 import { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina } from './fuso-horario.ts';
@@ -85,9 +85,10 @@ export async function listarBloqueios(
 /**
  * Os bloqueios que se cruzam com o período [inicio, fim): começam antes do fim do período e
  * terminam depois do início dele. Um bloqueio que só encosta (fim = início do período) não entra.
+ * Aceita a conexão de uma transação: a criação de agendamento (#13) relê os bloqueios com a agenda travada.
  */
 export async function listarBloqueiosNoPeriodo(
-  pool: PoolDeConexoes,
+  pool: PoolDeConexoes | ConexaoDoBanco,
   oficinaId: string,
   inicio: Date,
   fim: Date,
