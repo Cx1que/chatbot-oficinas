@@ -31,6 +31,27 @@ export interface DadosJobEnvioWhatsapp {
   whatsappMessageIdEnviado?: string;
 }
 
+// Decisão da resposta (#18): ao registrar a mensagem, o worker agenda um job atrasado nesta
+// fila. Ao rodar, ele decide a resposta ao grupo de mensagens picadas: só a mais nova da
+// conversa responde, pelo grupo todo. Fila própria: o job do webhook só grava e agenda (termina
+// rápido), e a espera e as tentativas da decisão não se misturam com as do webhook nem do envio.
+export const NOME_FILA_DECISAO_RESPOSTA = 'decisao-resposta';
+
+export interface DadosJobDecisaoResposta {
+  oficinaId: string;
+  conversaId: string;
+  /** Id (em `mensagem`) da mensagem recebida que agendou esta decisão. */
+  mensagemId: string;
+  /** Id do botão ou da linha clicada (não fica gravado em `mensagem`); null nos outros tipos. */
+  idDaOpcaoEscolhida: string | null;
+  destino: DestinoDaMensagem;
+}
+
+/** Uma decisão por mensagem recebida: agendar de novo (webhook repetido) não cria outro job. */
+export function gerarIdDoJobDeDecisao(mensagemId: string): string {
+  return `decidir-${mensagemId}`;
+}
+
 /**
  * jobId determinístico: a mesma mensagem recebida gera no máximo um job de resposta
  * enquanto o job estiver guardado no Redis, mesmo se o webhook for reprocessado.

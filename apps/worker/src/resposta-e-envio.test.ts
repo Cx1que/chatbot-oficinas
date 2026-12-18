@@ -8,7 +8,7 @@ import { alterarBotAtivo, atualizarDadosDaOficina, mensagemDeBoasVindasPadrao, m
 import type { CanalDeMensagens, DadosJobEnvioWhatsapp, DestinoDaMensagem } from '@oficinabot/whatsapp';
 import { processarEnvioWhatsapp } from './processar-envio-whatsapp.ts';
 import { processarWebhookWhatsapp } from './processar-webhook-whatsapp.ts';
-import { criarResponderMensagem } from './responder-mensagem.ts';
+import { criarAgendarDecisaoNaHora } from './testes/decidir-na-hora.ts';
 
 const variaveisFaltando = !process.env.DATABASE_URL || !process.env.REDIS_URL;
 
@@ -102,12 +102,12 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
 
   it('mensagem registrada gera exatamente um job de envio com o menu (jobId determinístico) e grava etapa_atual = "menu"', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    const responder = criarResponderMensagem({ pool, filaDeEnvio });
+    const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
 
-    const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), responder);
+    const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), agendarDecisao);
 
     assert.equal(resumo.mensagensRegistradas, 1);
-    assert.equal(resumo.respostasEnfileiradas, 1);
+    assert.equal(resumo.decisoesAgendadas, 1);
     assert.equal(await contarJobsNaFila(), 1);
     const mensagemRecebidaId = await buscarIdDaMensagemRecebida(whatsappMessageId);
     const job = await filaDeEnvio.getJob(`resposta-${mensagemRecebidaId}`);
@@ -123,8 +123,8 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
   it('se o processo cair entre enfileirar e gravar a etapa, a repetição não duplica o envio e grava a etapa', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
     const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi');
-    const responder = criarResponderMensagem({ pool, filaDeEnvio });
-    await processarWebhookWhatsapp(pool, payload, responder);
+    const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
+    await processarWebhookWhatsapp(pool, payload, agendarDecisao);
     const mensagemRecebidaId = await buscarIdDaMensagemRecebida(whatsappMessageId);
     const job = await filaDeEnvio.getJob(`resposta-${mensagemRecebidaId}`);
     const jobsAntes = await contarJobsNaFila();
@@ -132,7 +132,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     await pool.query(`UPDATE conversa SET etapa_atual = NULL, contexto_etapa = '{}' WHERE id = $1`, [job!.data.conversaId]);
     await pool.query('UPDATE mensagem SET resposta_decidida_em = NULL WHERE id = $1', [mensagemRecebidaId]);
 
-    const resumo = await processarWebhookWhatsapp(pool, payload, responder);
+    const resumo = await processarWebhookWhatsapp(pool, payload, agendarDecisao);
 
     assert.equal(resumo.respostasRetomadas, 1);
     assert.equal(await contarJobsNaFila(), jobsAntes);
@@ -141,15 +141,15 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
 
   it('mensagem duplicada não gera envio, e o mesmo jobId nunca vira dois jobs', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    const responder = criarResponderMensagem({ pool, filaDeEnvio });
+    const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
     const payload = montarPayloadDeTexto(whatsappMessageId, 'Tem pneu aro 14?');
     const jobsAntes = await contarJobsNaFila();
 
-    await processarWebhookWhatsapp(pool, payload, responder);
-    const resumoDoReenvio = await processarWebhookWhatsapp(pool, payload, responder);
+    await processarWebhookWhatsapp(pool, payload, agendarDecisao);
+    const resumoDoReenvio = await processarWebhookWhatsapp(pool, payload, agendarDecisao);
 
     assert.equal(resumoDoReenvio.mensagensDuplicadas, 1);
-    assert.equal(resumoDoReenvio.respostasEnfileiradas, 0);
+    assert.equal(resumoDoReenvio.decisoesAgendadas, 0);
     assert.equal(await contarJobsNaFila(), jobsAntes + 1);
 
     // Mesmo que a resposta seja pedida de novo para a mesma mensagem, o jobId barra.
@@ -160,7 +160,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
 
   it('o processador de envio envia e grava a saída com o whatsapp_message_id devolvido', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'oi'), criarResponderMensagem({ pool, filaDeEnvio }));
+    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'oi'), criarAgendarDecisaoNaHora({ pool, filaDeEnvio }));
     const job = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(whatsappMessageId)}`);
     const { canal, envios } = criarCanalFalso();
 
@@ -185,7 +185,7 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
 
   it('com a janela de 24h fechada, não envia nem grava', async () => {
     const whatsappMessageId = `wamid.${randomUUID()}`;
-    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), criarResponderMensagem({ pool, filaDeEnvio }));
+    await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), criarAgendarDecisaoNaHora({ pool, filaDeEnvio }));
     const job = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(whatsappMessageId)}`);
     await pool.query(`UPDATE conversa SET janela_atendimento_expira_em = now() - interval '1 minute' WHERE id = $1`, [job!.data.conversaId]);
     const saidasAntes = await pool.query(`SELECT count(*)::int AS total FROM mensagem WHERE oficina_id = $1 AND direcao = 'saida'`, [oficinaId]);
@@ -210,15 +210,15 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     }
 
     it('com o bot pausado, grava a mensagem, marca a decisão e não cria job; reativando, volta a responder', async () => {
-      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
       const jobsAntes = await contarJobsNaFila();
       await alterarBotAtivo(pool, oficinaId, false);
       try {
         const mensagemComBotPausado = `wamid.${randomUUID()}`;
-        const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(mensagemComBotPausado, 'Tem alguém aí?'), responder);
+        const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(mensagemComBotPausado, 'Tem alguém aí?'), agendarDecisao);
 
         assert.equal(resumo.mensagensRegistradas, 1);
-        assert.equal(resumo.respostasEnfileiradas, 0);
+        assert.equal(resumo.decisoesAgendadas, 1, 'a decisão é agendada; a pausa é lida ao decidir (#18)');
         assert.equal(await contarJobsNaFila(), jobsAntes);
         assert.ok(await respostaDecididaEm(mensagemComBotPausado), 'a resposta deveria ficar decidida (não responder)');
       } finally {
@@ -226,15 +226,15 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
       }
 
       const mensagemComBotAtivo = `wamid.${randomUUID()}`;
-      const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(mensagemComBotAtivo, 'Oi'), responder);
+      const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(mensagemComBotAtivo, 'Oi'), agendarDecisao);
 
-      assert.equal(resumo.respostasEnfileiradas, 1);
+      assert.equal(resumo.decisoesAgendadas, 1);
       assert.equal(await contarJobsNaFila(), jobsAntes + 1);
       assert.ok(await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(mensagemComBotAtivo)}`));
     });
 
     it('duplicada com resposta pendente também não é respondida com o bot pausado', async () => {
-      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
       const whatsappMessageId = `wamid.${randomUUID()}`;
       const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi');
       // Gravada sem decidir a resposta, como quando o enfileiramento falha.
@@ -246,10 +246,10 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
 
       await alterarBotAtivo(pool, oficinaId, false);
       try {
-        const resumo = await processarWebhookWhatsapp(pool, payload, responder);
+        const resumo = await processarWebhookWhatsapp(pool, payload, agendarDecisao);
 
         assert.equal(resumo.respostasRetomadas, 1);
-        assert.equal(resumo.respostasEnfileiradas, 0);
+        assert.equal(resumo.decisoesAgendadas, 1, 'a decisão é agendada; a pausa é lida ao decidir (#18)');
         assert.equal(await contarJobsNaFila(), jobsAntes);
         assert.ok(await respostaDecididaEm(whatsappMessageId));
       } finally {
@@ -283,10 +283,10 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     });
 
     it('fechada: o aviso vai no começo da resposta e aviso_fora_do_horario_em é gravado; na mensagem seguinte não repete nem muda', async () => {
-      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
       const telefone = '5511966664444';
       const primeiraId = `wamid.${randomUUID()}`;
-      await processarWebhookWhatsapp(pool, montarPayloadDeTexto(primeiraId, 'Oi', telefone), responder);
+      await processarWebhookWhatsapp(pool, montarPayloadDeTexto(primeiraId, 'Oi', telefone), agendarDecisao);
       const primeiroJob = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(primeiraId)}`);
       assert.ok(primeiroJob);
       assert.equal(primeiroJob.data.conteudo.tipo, 'lista');
@@ -298,18 +298,18 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
       assert.deepEqual(await lerAvisoForaDoHorarioEm(conversaId), await lerCriadoEm(primeiraId));
 
       const segundaId = `wamid.${randomUUID()}`;
-      await processarWebhookWhatsapp(pool, montarPayloadDeTexto(segundaId, 'Oi', telefone), responder);
+      await processarWebhookWhatsapp(pool, montarPayloadDeTexto(segundaId, 'Oi', telefone), agendarDecisao);
       const segundoJob = await filaDeEnvio.getJob(`resposta-${await buscarIdDaMensagemRecebida(segundaId)}`);
       assert.deepEqual(segundoJob?.data.conteudo, montarMenu(mensagemDeBoasVindasPadrao('Oficina Envio Teste'), { temPneusCadastrados: false }));
       assert.deepEqual(await lerAvisoForaDoHorarioEm(conversaId), await lerCriadoEm(primeiraId));
     });
 
     it('fechada com o aviso desligado pela oficina: resposta sem aviso e nada gravado', async () => {
-      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
       const whatsappMessageId = `wamid.${randomUUID()}`;
       await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: false });
       try {
-        await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi', '5511966662222'), responder);
+        await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi', '5511966662222'), agendarDecisao);
       } finally {
         await atualizarDadosDaOficina(pool, oficinaId, { avisoForaDoHorarioAtivo: true });
       }
@@ -319,13 +319,13 @@ describe('resposta e envio pelo worker', { skip: variaveisFaltando && 'DATABASE_
     });
 
     it('fechada e com o bot pausado: não responde nem grava o aviso', async () => {
-      const responder = criarResponderMensagem({ pool, filaDeEnvio });
+      const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
       const jobsAntes = await contarJobsNaFila();
       const whatsappMessageId = `wamid.${randomUUID()}`;
       await alterarBotAtivo(pool, oficinaId, false);
       try {
-        const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi', '5511966663333'), responder);
-        assert.equal(resumo.respostasEnfileiradas, 0);
+        const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi', '5511966663333'), agendarDecisao);
+        assert.equal(resumo.decisoesAgendadas, 1, 'a decisão é agendada; a pausa é lida ao decidir (#18)');
         assert.equal(await contarJobsNaFila(), jobsAntes);
       } finally {
         await alterarBotAtivo(pool, oficinaId, true);

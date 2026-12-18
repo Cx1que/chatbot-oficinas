@@ -1,4 +1,4 @@
-import type { PoolDeConexoes } from '@oficinabot/banco';
+import type { ConexaoDoBanco, PoolDeConexoes } from '@oficinabot/banco';
 import { listarBloqueiosNoPeriodo, somarDias } from '../agenda/bloqueios.ts';
 import { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina } from '../agenda/fuso-horario.ts';
 import { buscarHorariosDeFuncionamento } from '../agenda/horarios-funcionamento.ts';
@@ -34,10 +34,15 @@ interface LinhaConversaDoBot {
   aviso_fora_do_horario_em: Date | null;
 }
 
-/** A mensagem recebida, já gravada, para a qual o bot vai responder. */
+/**
+ * A mensagem para a qual o bot vai responder: a do grupo de mensagens picadas (#18), já
+ * juntada, com o instante da última. As mensagens do grupo já estão gravadas.
+ */
 export interface MensagemParaCarregarOBot extends Pick<MensagemParaOBot, 'conteudoTexto' | 'idDaOpcaoEscolhida' | 'recebidaEm'> {
-  /** mensagem.id da mensagem recebida. */
-  mensagemId: string;
+  /** mensagem.id de cada mensagem do grupo (uma só, se o cliente mandou uma). */
+  idsDasMensagensDoGrupo: string[];
+  /** Instante da primeira mensagem do grupo. */
+  grupoComecouEm: Date;
 }
 
 /**
@@ -134,10 +139,11 @@ async function carregarInformacoesDaOficina(
 }
 
 /**
- * Instante da mensagem de entrada do cliente anterior a esta, na mesma conversa (#97).
+ * Instante da mensagem de entrada do cliente anterior ao grupo, na mesma conversa (#97, #18).
  * Não usa conversa.ultima_mensagem_em, que já foi atualizada com a mensagem atual ao gravá-la.
- * Ignora a própria mensagem (pelo id) e as mensagens de saída do bot, e só olha para trás no
- * tempo, o que vale também para a duplicada com resposta pendente e para a entregue fora de ordem.
+ * Ignora as mensagens do grupo (pelo id) e as de saída do bot, e só olha para trás no tempo a
+ * partir da primeira do grupo, o que vale também para a duplicada com resposta pendente e para a
+ * entregue fora de ordem.
  */
 async function buscarMensagemAnteriorDoClienteEm(
   pool: PoolDeConexoes,
@@ -151,9 +157,9 @@ async function buscarMensagemAnteriorDoClienteEm(
       WHERE oficina_id = $1
         AND conversa_id = $2
         AND direcao = 'entrada'
-        AND id <> $3
+        AND id <> ALL($3::uuid[])
         AND criado_em <= $4`,
-    [oficinaId, conversaId, mensagem.mensagemId, mensagem.recebidaEm],
+    [oficinaId, conversaId, mensagem.idsDasMensagensDoGrupo, mensagem.grupoComecouEm],
   );
   return resultado.rows[0]?.anterior_em ?? null;
 }
@@ -184,7 +190,7 @@ async function carregarPneusDaMedidaPedida(
  * Devolve false se a conversa não for desta oficina.
  */
 export async function gravarEtapaDaConversa(
-  pool: PoolDeConexoes,
+  executor: PoolDeConexoes | ConexaoDoBanco,
   oficinaId: string,
   conversaId: string,
   novaEtapa: string,
@@ -192,7 +198,7 @@ export async function gravarEtapaDaConversa(
   avisoForaDoHorarioDadoEm: Date | null = null,
 ): Promise<boolean> {
   // GREATEST ignora o null: sem aviso agora, o valor gravado continua o mesmo.
-  const resultado = await pool.query(
+  const resultado = await executor.query(
     `UPDATE conversa
         SET etapa_atual = $3,
             contexto_etapa = $4,

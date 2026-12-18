@@ -12,8 +12,9 @@ const INFORMACOES_SEM_CADASTRO = {
   semana: { dias: [0, 1, 2, 3, 4, 5, 6].map((diaSemana) => ({ diaSemana, faixas: [] })) },
   bloqueiosDosProximosDias: [],
 };
+const RECEBIDA_AGORA = new Date();
 /** Mensagem que não está gravada (id novo): nenhuma mensagem anterior a excluir pelo id. */
-const MENSAGEM_SEM_MEDIDA = { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm: new Date(), mensagemId: randomUUID() };
+const MENSAGEM_SEM_MEDIDA = { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm: RECEBIDA_AGORA, idsDasMensagensDoGrupo: [randomUUID()], grupoComecouEm: RECEBIDA_AGORA };
 
 describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_URL não definida' }, () => {
   const sufixoUnico = randomUUID();
@@ -187,7 +188,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     }
 
     function mensagemGravada(mensagemId: string, recebidaEm: Date) {
-      return { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm, mensagemId };
+      return { conteudoTexto: 'oi', idDaOpcaoEscolhida: null, recebidaEm, idsDasMensagensDoGrupo: [mensagemId], grupoComecouEm: recebidaEm };
     }
 
     before(async () => {
@@ -218,6 +219,24 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
       // Repetição da primeira (duplicada com resposta pendente) depois da segunda: continua sem anterior.
       const primeiraDeNovo = await carregarDadosParaOBot(pool, oficinaAId, conversaId, mensagemGravada(primeiraId, PRIMEIRA_EM));
       assert.equal(primeiraDeNovo?.conversa.mensagemAnteriorDoClienteEm, null);
+    });
+
+    it('grupo de mensagens picadas (#18): traz a última mensagem antes do grupo, não uma do grupo', async () => {
+      const antesDoGrupoEm = new Date('2026-12-11T09:00:00Z');
+      const primeiraDoGrupoEm = new Date('2026-12-11T22:00:00Z');
+      const segundaDoGrupoEm = new Date('2026-12-11T22:00:02Z');
+      await gravarMensagem('entrada', antesDoGrupoEm);
+      const primeiraDoGrupoId = await gravarMensagem('entrada', primeiraDoGrupoEm);
+      const segundaDoGrupoId = await gravarMensagem('entrada', segundaDoGrupoEm);
+
+      const dados = await carregarDadosParaOBot(pool, oficinaAId, conversaId, {
+        conteudoTexto: 'oi\nquanto custa?',
+        idDaOpcaoEscolhida: null,
+        recebidaEm: segundaDoGrupoEm,
+        idsDasMensagensDoGrupo: [primeiraDoGrupoId, segundaDoGrupoId],
+        grupoComecouEm: primeiraDoGrupoEm,
+      });
+      assert.deepEqual(dados?.conversa.mensagemAnteriorDoClienteEm, antesDoGrupoEm);
     });
 
     it('com o oficinaId de outra oficina, não lê a conversa nem as mensagens', async () => {

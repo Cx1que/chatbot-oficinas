@@ -7,9 +7,12 @@ export {
   type StatusEntrega,
 } from './extrair-eventos.ts';
 export {
+  gerarIdDoJobDeDecisao,
   gerarIdDoJobDeResposta,
+  NOME_FILA_DECISAO_RESPOSTA,
   NOME_FILA_ENVIO_WHATSAPP,
   NOME_FILA_WEBHOOK_WHATSAPP,
+  type DadosJobDecisaoResposta,
   type DadosJobEnvioWhatsapp,
   type DadosJobWebhookWhatsapp,
 } from './fila.ts';

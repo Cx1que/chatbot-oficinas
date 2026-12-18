@@ -121,6 +121,14 @@ export {
   type RespostaDoBot,
 } from './bot/responder-mensagem-do-bot.ts';
 export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot, type MensagemParaCarregarOBot } from './bot/dados-do-bot.ts';
+export { montarMensagemDoGrupo } from './bot/agrupar-mensagens.ts';
+export {
+  buscarGrupoParaDecidir,
+  marcarGrupoComoDecidido,
+  travarDecisoesDaConversa,
+  type GrupoParaDecidir,
+  type MensagemPendenteDoGrupo,
+} from './mensagens/grupo-de-mensagens-pendentes.ts';
 export {
   descreverDuracaoDoServico,
   descreverPrecoDoServico,

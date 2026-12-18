@@ -1,7 +1,22 @@
 import type { Queue } from 'bullmq';
-import type { PoolDeConexoes } from '@oficinabot/banco';
-import { carregarDadosParaOBot, gravarEtapaDaConversa, responderMensagemDoBot } from '@oficinabot/core';
-import { gerarIdDoJobDeResposta, type DadosJobEnvioWhatsapp, type EventoMensagemRecebida } from '@oficinabot/whatsapp';
+import { executarEmTransacao, type PoolDeConexoes } from '@oficinabot/banco';
+import {
+  buscarDadosDaOficina,
+  buscarGrupoParaDecidir,
+  carregarDadosParaOBot,
+  gravarEtapaDaConversa,
+  marcarGrupoComoDecidido,
+  montarMensagemDoGrupo,
+  responderMensagemDoBot,
+  travarDecisoesDaConversa,
+  type MensagemParaOBot,
+} from '@oficinabot/core';
+import {
+  gerarIdDoJobDeResposta,
+  type DadosJobDecisaoResposta,
+  type DadosJobEnvioWhatsapp,
+  type EventoMensagemRecebida,
+} from '@oficinabot/whatsapp';
 
 /** Mensagem que acabou de ser gravada (registrarMensagemRecebida devolveu "registrada"). */
 export interface MensagemRegistrada {
@@ -10,9 +25,6 @@ export interface MensagemRegistrada {
   conversaId: string;
   mensagemId: string;
 }
-
-/** Decide a resposta e a coloca na fila de envio. Devolve true se enfileirou. */
-export type ResponderMensagem = (mensagemRegistrada: MensagemRegistrada) => Promise<boolean>;
 
 export const OPCOES_PADRAO_DO_JOB_DE_ENVIO = {
   attempts: 5,
@@ -24,62 +36,86 @@ export const OPCOES_PADRAO_DO_JOB_DE_ENVIO = {
 } as const;
 
 /**
- * Resposta do bot (#10): carrega a oficina e a conversa, decide com a função pura do core,
- * enfileira o envio e só depois grava a nova etapa da conversa.
- *
- * Se o processo cair entre enfileirar e gravar a etapa, a mensagem continua sem a resposta
- * marcada como decidida: a repetição do job do webhook decide de novo a partir da etapa
- * antiga (mesmo resultado), o jobId determinístico descarta o segundo envio e a etapa é gravada.
+ * respondeu: enfileirou a resposta ao grupo. aguardando_a_mais_nova: uma pendente mais nova
+ * responde por esta. ja_decidida: um grupo anterior (ou uma repetição) já decidiu. bot_pausado:
+ * marcou o grupo sem responder.
  */
-export function criarResponderMensagem(opcoes: {
-  pool: PoolDeConexoes;
-  filaDeEnvio: Queue<DadosJobEnvioWhatsapp>;
-}): ResponderMensagem {
-  return async (mensagemRegistrada) => {
-    const { oficinaId, conversaId, evento } = mensagemRegistrada;
-    const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, {
-      conteudoTexto: evento.conteudoTexto,
-      idDaOpcaoEscolhida: evento.idDaOpcaoEscolhida,
-      recebidaEm: evento.recebidaEm,
-      mensagemId: mensagemRegistrada.mensagemId,
-    });
-    if (dadosParaOBot === null) {
-      throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
-    }
-    const respostaDoBot = responderMensagemDoBot({
-      mensagem: {
-        tipo: evento.tipo,
-        conteudoTexto: evento.conteudoTexto,
-        idDaOpcaoEscolhida: evento.idDaOpcaoEscolhida,
-        recebidaEm: evento.recebidaEm,
-      },
-      conversa: dadosParaOBot.conversa,
-      oficina: dadosParaOBot.oficina,
-    });
+export type ResultadoDaDecisao = 'respondeu' | 'aguardando_a_mais_nova' | 'ja_decidida' | 'bot_pausado';
 
-    const dadosDoJob: DadosJobEnvioWhatsapp = {
-      oficinaId,
-      conversaId,
-      destino: {
-        phoneNumberId: evento.phoneNumberId,
-        telefoneWhatsapp: evento.telefoneWhatsapp,
-      },
-      conteudo: respostaDoBot.conteudo,
-      mensagemRecebidaId: mensagemRegistrada.mensagemId,
-    };
-    await opcoes.filaDeEnvio.add('resposta', dadosDoJob, {
-      jobId: gerarIdDoJobDeResposta(mensagemRegistrada.mensagemId),
-    });
+/** Decide a resposta agendada por uma mensagem recebida (o job da fila decisao-resposta). */
+export type DecidirResposta = (dadosDaDecisao: DadosJobDecisaoResposta) => Promise<ResultadoDaDecisao>;
 
-    // Com o aviso de fora do horário na resposta (#17), grava quando ele foi dado, junto com a etapa.
-    await gravarEtapaDaConversa(
-      opcoes.pool,
-      oficinaId,
-      conversaId,
-      respostaDoBot.novaEtapa,
-      respostaDoBot.novoContexto,
-      respostaDoBot.avisoForaDoHorarioDado ? evento.recebidaEm : null,
-    );
-    return true;
+/**
+ * Decisão da resposta ao grupo de mensagens picadas (#18). Numa transação, com as decisões da
+ * conversa serializadas: monta o grupo (as pendentes até a mais nova), relê a pausa do bot (#34),
+ * junta o grupo numa entrada, decide com a função pura do core, enfileira o envio com o jobId
+ * "resposta-<id da mais nova>", grava a etapa e só então marca a decisão de todo o grupo.
+ *
+ * Se o processo cair depois de enfileirar e antes do COMMIT, nada fica gravado: a repetição do
+ * job monta o mesmo grupo e decide de novo, e o jobId determinístico descarta o segundo envio.
+ * A mensagem só fica decidida com a resposta já enfileirada (ou decidido não responder).
+ */
+export function criarDecidirResposta(opcoes: { pool: PoolDeConexoes; filaDeEnvio: Queue<DadosJobEnvioWhatsapp> }): DecidirResposta {
+  return async (dadosDaDecisao) => {
+    const { oficinaId, conversaId, mensagemId } = dadosDaDecisao;
+    return executarEmTransacao(opcoes.pool, async (conexao) => {
+      await travarDecisoesDaConversa(conexao, oficinaId, conversaId);
+      const grupo = await buscarGrupoParaDecidir(conexao, oficinaId, conversaId, mensagemId);
+      if (grupo.situacao !== 'mais_nova') {
+        return grupo.situacao;
+      }
+      const idsDasMensagensDoGrupo = grupo.mensagens.map((mensagem) => mensagem.id);
+      if (idsDasMensagensDoGrupo.at(-1) !== mensagemId) {
+        throw new Error(`A mensagem ${mensagemId} deveria ser a última do grupo da conversa ${conversaId}`);
+      }
+
+      // Pausa do bot (#34) relida na hora da decisão: pausado, o grupo fica decidido sem resposta.
+      const oficina = await buscarDadosDaOficina(opcoes.pool, oficinaId);
+      if (!oficina?.botAtivo) {
+        await marcarGrupoComoDecidido(conexao, oficinaId, idsDasMensagensDoGrupo);
+        return 'bot_pausado';
+      }
+
+      // O id da opção clicada não fica gravado: só o da última (a desta decisão) é conhecido.
+      const mensagensDoGrupo: MensagemParaOBot[] = grupo.mensagens.map((mensagem) => ({
+        tipo: mensagem.tipo,
+        conteudoTexto: mensagem.conteudoTexto,
+        idDaOpcaoEscolhida: mensagem.id === mensagemId ? dadosDaDecisao.idDaOpcaoEscolhida : null,
+        recebidaEm: mensagem.recebidaEm,
+      }));
+      const mensagemDoGrupo = montarMensagemDoGrupo(mensagensDoGrupo);
+      const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, {
+        conteudoTexto: mensagemDoGrupo.conteudoTexto,
+        idDaOpcaoEscolhida: mensagemDoGrupo.idDaOpcaoEscolhida,
+        recebidaEm: mensagemDoGrupo.recebidaEm,
+        idsDasMensagensDoGrupo,
+        grupoComecouEm: grupo.mensagens[0]!.recebidaEm,
+      });
+      if (dadosParaOBot === null) {
+        throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
+      }
+      const respostaDoBot = responderMensagemDoBot({ mensagem: mensagemDoGrupo, conversa: dadosParaOBot.conversa, oficina: dadosParaOBot.oficina });
+
+      const dadosDoJob: DadosJobEnvioWhatsapp = {
+        oficinaId,
+        conversaId,
+        destino: dadosDaDecisao.destino,
+        conteudo: respostaDoBot.conteudo,
+        mensagemRecebidaId: mensagemId,
+      };
+      await opcoes.filaDeEnvio.add('resposta', dadosDoJob, { jobId: gerarIdDoJobDeResposta(mensagemId) });
+
+      // Com o aviso de fora do horário na resposta (#17), grava quando ele foi dado, junto com a etapa.
+      await gravarEtapaDaConversa(
+        conexao,
+        oficinaId,
+        conversaId,
+        respostaDoBot.novaEtapa,
+        respostaDoBot.novoContexto,
+        respostaDoBot.avisoForaDoHorarioDado ? mensagemDoGrupo.recebidaEm : null,
+      );
+      await marcarGrupoComoDecidido(conexao, oficinaId, idsDasMensagensDoGrupo);
+      return 'respondeu';
+    });
   };
 }
