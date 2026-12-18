@@ -4948,6 +4948,290 @@
           }
         }
       }
+    },
+    "/agenda/horarios-disponiveis": {
+      "get": {
+        "summary": "Horários disponíveis para agendar um serviço",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Dono e mecânico. Os horários livres para o serviço em cada dia de data até dataFim (inclusive; sem dataFim, só data), no máximo 14 dias, de hoje até hoje + 30 dias. Dias sem horário livre vêm com a lista vazia. Datas \"AAAA-MM-DD\" e horários \"HH:MM\" são da oficina, no fuso dela (fusoHorario do GET /oficina). Os inícios oferecidos vão de 30 em 30 minutos a partir do início de cada faixa efetiva do dia (o horário de funcionamento menos os bloqueios). O serviço precisa caber inteiro numa faixa efetiva: não atravessa o almoço, o fechamento nem um bloqueio. A duração é a do serviço (duracaoEstimadaMinutos), ou 60 minutos se ele não tiver. Nenhum horário começa antes de agora + 60 minutos nem termina depois do fim do dia de hoje + 30 dias. Vagas: em todo o intervalo do novo agendamento, os agendamentos que ocupam vaga (agendado, confirmado, em_andamento e aguardando_aprovacao) que estão acontecendo ao mesmo tempo precisam ficar abaixo da capacidade da oficina (capacidadeAtendimentosSimultaneos); o fim é exclusivo, então um agendamento que termina às 09:00 não ocupa a vaga de um que começa às 09:00. Concluídos, cancelados e não comparecimentos não ocupam vaga. Os horários são uma consulta: a vaga só fica garantida quando o agendamento é criado, e a criação confere tudo de novo.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+            "in": "query",
+            "name": "servicoId",
+            "required": true,
+            "description": "UUID de um serviço ativo da oficina. De outra oficina, inativo, inexistente ou que não é UUID: 404."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$"
+            },
+            "example": "2026-12-21",
+            "in": "query",
+            "name": "data",
+            "required": true,
+            "description": "Primeiro dia, \"AAAA-MM-DD\", de hoje em diante."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$"
+            },
+            "example": "2026-12-22",
+            "in": "query",
+            "name": "dataFim",
+            "required": false,
+            "description": "Último dia, \"AAAA-MM-DD\"; ausente = data. Até 14 dias contando data."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Os dias do período, em ordem, com os horários livres.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Os dias do período, em ordem, com os horários livres.",
+                  "properties": {
+                    "servicoId": {
+                      "type": "string",
+                      "description": "O serviço consultado."
+                    },
+                    "duracaoMinutos": {
+                      "type": "integer",
+                      "description": "Duração usada: a do serviço, ou 60 se ele não tiver."
+                    },
+                    "dias": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "data": {
+                            "type": "string",
+                            "description": "\"AAAA-MM-DD\", no fuso da oficina."
+                          },
+                          "diaSemana": {
+                            "type": "integer",
+                            "description": "0 = domingo ... 6 = sábado."
+                          },
+                          "horarios": {
+                            "type": "array",
+                            "description": "Vazia quando não há horário livre no dia.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "horario": {
+                                  "type": "string",
+                                  "description": "\"HH:MM\" do início, no fuso da oficina."
+                                },
+                                "inicio": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "description": "Instante do início."
+                                },
+                                "fim": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "description": "Instante do fim (exclusivo): início + duração."
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "servicoId": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                  "duracaoMinutos": 40,
+                  "dias": [
+                    {
+                      "data": "2026-12-21",
+                      "diaSemana": 1,
+                      "horarios": [
+                        {
+                          "horario": "08:00",
+                          "inicio": "2026-12-21T11:00:00.000Z",
+                          "fim": "2026-12-21T11:40:00.000Z"
+                        },
+                        {
+                          "horario": "08:30",
+                          "inicio": "2026-12-21T11:30:00.000Z",
+                          "fim": "2026-12-21T12:10:00.000Z"
+                        }
+                      ]
+                    },
+                    {
+                      "data": "2026-12-22",
+                      "diaSemana": 2,
+                      "horarios": []
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. servicoId ou data ausentes, data fora do formato AAAA-MM-DD ou que não existe, data no passado, dataFim antes de data, além de hoje + 30 dias ou período de mais de 14 dias. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. servicoId ou data ausentes, data fora do formato AAAA-MM-DD ou que não existe, data no passado, dataFim antes de data, além de hoje + 30 dias ou período de mais de 14 dias. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos."
+                },
+                "example": {
+                  "mensagem": "Não encontrado"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
