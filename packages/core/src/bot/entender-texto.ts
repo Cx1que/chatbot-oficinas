@@ -100,6 +100,53 @@ export function identificarOpcaoPorPalavraChave(
   return null;
 }
 
+/**
+ * Encerramentos (#18): mensagens que só agradecem ou confirmam, às quais o bot não responde.
+ * Palavras já normalizadas; cada uma aceita a última letra repetida ("okkk", "valeuu").
+ */
+export const PALAVRAS_DE_ENCERRAMENTO = [
+  'ok',
+  'okay',
+  'obrigado',
+  'obrigada',
+  'obg',
+  'brigado',
+  'valeu',
+  'vlw',
+  'blz',
+  'beleza',
+  'show',
+  'tmj',
+  'top',
+  'certo',
+  'combinado',
+  'perfeito',
+] as const;
+export const EMOJIS_DE_ENCERRAMENTO = ['👍', '🙏', '👌', '❤️', '😊', '🙂'] as const;
+
+/** Seletor de variação (o "️" de "❤️") e tons de pele ("👍🏽"): não mudam o sentido do emoji. */
+const MODIFICADORES_DE_EMOJI = /[️🏻-🏿]/gu;
+const EMOJIS_DE_ENCERRAMENTO_SEM_MODIFICADORES: readonly string[] = EMOJIS_DE_ENCERRAMENTO.map((emoji) => emoji.replace(MODIFICADORES_DE_EMOJI, ''));
+const PADRAO_DA_PALAVRA_DE_ENCERRAMENTO = new RegExp(`^(?:${PALAVRAS_DE_ENCERRAMENTO.map((palavra) => `${palavra}+`).join('|')})$`, 'u');
+
+/**
+ * O texto é só encerramento: composto apenas das palavras e emojis de encerramento, em
+ * qualquer combinação, com pontuação e repetições ("ok, obrigado!!", "valeu 👍", "👍👍").
+ * Qualquer outra palavra faz a mensagem pedir resposta ("ok, e o pneu 175/65 R14?").
+ */
+export function ehSoEncerramento(texto: string): boolean {
+  const partes = normalizarTexto(texto)
+    .replace(MODIFICADORES_DE_EMOJI, '')
+    .replace(/\p{Extended_Pictographic}/gu, ' $& ')
+    .replace(/\p{P}/gu, ' ')
+    .split(/\s+/)
+    .filter((parte) => parte !== '');
+  return (
+    partes.length > 0 &&
+    partes.every((parte) => PADRAO_DA_PALAVRA_DE_ENCERRAMENTO.test(parte) || EMOJIS_DE_ENCERRAMENTO_SEM_MODIFICADORES.includes(parte))
+  );
+}
+
 function montarPadraoDePalavraInteira(palavraOuFrase: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${palavraOuFrase.replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}])`, 'u');
 }

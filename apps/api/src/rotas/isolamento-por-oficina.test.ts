@@ -62,6 +62,7 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
         'formasPagamento',
         'fusoHorario',
         'id',
+        'limiteRespostasBotPorConversa',
         'mensagemAtendimentoHumano',
         'mensagemBoasVindas',
         'mensagemForaDoHorario',
@@ -348,6 +349,49 @@ describe('isolamento por oficina no painel', { skip: !process.env.DATABASE_URL &
       assert.equal(await lerAvisoAtivoDoBanco(oficinaBId), false);
       assert.equal(await lerAvisoAtivoDoBanco(oficinaAId), true);
       await requisitar('PATCH', '/oficina', donoB, { avisoForaDoHorarioAtivo: true });
+    });
+  });
+
+  describe('limite de respostas do bot por conversa (#18)', () => {
+    async function lerLimiteDoBanco(oficinaId: string): Promise<number> {
+      const resultado = await ambiente.pool.query('SELECT limite_respostas_bot_por_conversa FROM oficina WHERE id = $1', [oficinaId]);
+      return resultado.rows[0].limite_respostas_bot_por_conversa;
+    }
+
+    it('oficina nova vem com 30; PATCH com 5 e 100 responde 200 e o GET devolve', async () => {
+      const oficinaNovaId = await ambiente.criarOficina();
+      const donoDaOficinaNova = await ambiente.criarUsuarioLogado('dono', oficinaNovaId);
+      assert.equal((await requisitar('GET', '/oficina', donoDaOficinaNova)).json().limiteRespostasBotPorConversa, 30);
+
+      for (const limite of [5, 100]) {
+        const resposta = await requisitar('PATCH', '/oficina', donoA, { limiteRespostasBotPorConversa: limite });
+        assert.equal(resposta.statusCode, 200, resposta.body);
+        assert.equal(resposta.json().limiteRespostasBotPorConversa, limite);
+        assert.equal((await requisitar('GET', '/oficina', mecanicoA)).json().limiteRespostasBotPorConversa, limite);
+      }
+      await requisitar('PATCH', '/oficina', donoA, { limiteRespostasBotPorConversa: 30 });
+    });
+
+    it('4, 101, 7.5, "30" (texto) e null respondem 400 e nada muda', async () => {
+      for (const valorInvalido of [4, 101, 7.5, '30', null]) {
+        const resposta = await requisitar('PATCH', '/oficina', donoA, { limiteRespostasBotPorConversa: valorInvalido });
+        assert.equal(resposta.statusCode, 400, JSON.stringify(valorInvalido));
+      }
+      assert.equal(await lerLimiteDoBanco(oficinaAId), 30);
+    });
+
+    it('mecânico recebe 403 e nada muda', async () => {
+      assert.equal((await requisitar('PATCH', '/oficina', mecanicoA, { limiteRespostasBotPorConversa: 10 })).statusCode, 403);
+      assert.equal(await lerLimiteDoBanco(oficinaAId), 30);
+    });
+
+    it('o dono da B muda o limite só da B; o da A continua 30', async () => {
+      const resposta = await requisitar('PATCH', '/oficina', donoB, { limiteRespostasBotPorConversa: 12 });
+      assert.equal(resposta.statusCode, 200, resposta.body);
+      assert.equal(resposta.json().id, oficinaBId);
+      assert.equal(await lerLimiteDoBanco(oficinaBId), 12);
+      assert.equal(await lerLimiteDoBanco(oficinaAId), 30);
+      await requisitar('PATCH', '/oficina', donoB, { limiteRespostasBotPorConversa: 30 });
     });
   });
 

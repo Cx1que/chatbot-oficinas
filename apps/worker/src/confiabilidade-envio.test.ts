@@ -8,7 +8,8 @@ import { ErroDeEnvioDoWhatsapp, type CanalDeMensagens, type DadosJobEnvioWhatsap
 import { classificarErroDeEnvio } from './erros-de-envio.ts';
 import { processarEnvioWhatsapp } from './processar-envio-whatsapp.ts';
 import { processarWebhookWhatsapp } from './processar-webhook-whatsapp.ts';
-import { criarResponderMensagem, type ResponderMensagem } from './responder-mensagem.ts';
+import type { AgendarDecisao } from './agendar-decisao.ts';
+import { criarAgendarDecisaoNaHora } from './testes/decidir-na-hora.ts';
 
 const variaveisFaltando = !process.env.DATABASE_URL || !process.env.REDIS_URL;
 
@@ -79,43 +80,43 @@ describe('confiabilidade do envio (#80)', { skip: variaveisFaltando && 'DATABASE
     it('falha ao enfileirar depois da gravação: na repetição a resposta é enfileirada uma vez e a decisão fica marcada', async () => {
       const whatsappMessageId = `wamid.${randomUUID()}`;
       const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi');
-      const responderDeVerdade = criarResponderMensagem({ pool, filaDeEnvio });
-      const responderComRedisFora: ResponderMensagem = async () => {
+      const agendarDeVerdade = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
+      const agendarComRedisFora: AgendarDecisao = async () => {
         throw new Error('Redis fora do ar por um instante');
       };
 
       // 1ª execução do job do webhook: grava (COMMIT) e falha ao enfileirar.
-      await assert.rejects(processarWebhookWhatsapp(pool, payload, responderComRedisFora), /Redis fora do ar/);
+      await assert.rejects(processarWebhookWhatsapp(pool, payload, agendarComRedisFora), /Redis fora do ar/);
       const depoisDaFalha = await lerMensagemRecebida(whatsappMessageId);
       assert.ok(depoisDaFalha, 'a mensagem foi gravada antes da falha');
       assert.equal(depoisDaFalha.resposta_decidida_em, null);
       assert.equal(await contarJobsDaMensagem(depoisDaFalha.id), 0);
 
       // Repetição do BullMQ: a mensagem agora é duplicada, mas a resposta estava pendente.
-      const resumoDaRepeticao = await processarWebhookWhatsapp(pool, payload, responderDeVerdade);
+      const resumoDaRepeticao = await processarWebhookWhatsapp(pool, payload, agendarDeVerdade);
       assert.equal(resumoDaRepeticao.mensagensDuplicadas, 1);
       assert.equal(resumoDaRepeticao.respostasRetomadas, 1);
-      assert.equal(resumoDaRepeticao.respostasEnfileiradas, 1);
+      assert.equal(resumoDaRepeticao.decisoesAgendadas, 1);
       assert.equal(await contarJobsDaMensagem(depoisDaFalha.id), 1);
       assert.ok((await lerMensagemRecebida(whatsappMessageId)).resposta_decidida_em);
 
       // Mais uma repetição: já decidida, não gera nova resposta.
-      const resumoDaTerceira = await processarWebhookWhatsapp(pool, payload, responderDeVerdade);
+      const resumoDaTerceira = await processarWebhookWhatsapp(pool, payload, agendarDeVerdade);
       assert.equal(resumoDaTerceira.respostasRetomadas, 0);
-      assert.equal(resumoDaTerceira.respostasEnfileiradas, 0);
+      assert.equal(resumoDaTerceira.decisoesAgendadas, 0);
       assert.equal(await contarJobsDaMensagem(depoisDaFalha.id), 1);
     });
 
     it('se a decisão rodar duas vezes (enfileirou, mas a marcação não chegou a gravar), o jobId barra a segunda resposta', async () => {
       const whatsappMessageId = `wamid.${randomUUID()}`;
       const payload = montarPayloadDeTexto(whatsappMessageId, 'Oi de novo');
-      const responder = criarResponderMensagem({ pool, filaDeEnvio });
-      await processarWebhookWhatsapp(pool, payload, responder);
+      const agendarDecisao = criarAgendarDecisaoNaHora({ pool, filaDeEnvio });
+      await processarWebhookWhatsapp(pool, payload, agendarDecisao);
       const mensagem = await lerMensagemRecebida(whatsappMessageId);
       // Simula a marcação perdida: volta a decisão para pendente.
       await pool.query('UPDATE mensagem SET resposta_decidida_em = NULL WHERE id = $1', [mensagem.id]);
 
-      const resumo = await processarWebhookWhatsapp(pool, payload, responder);
+      const resumo = await processarWebhookWhatsapp(pool, payload, agendarDecisao);
 
       assert.equal(resumo.respostasRetomadas, 1);
       assert.equal(await contarJobsDaMensagem(mensagem.id), 1);
@@ -127,7 +128,7 @@ describe('confiabilidade do envio (#80)', { skip: variaveisFaltando && 'DATABASE
       const resumo = await processarWebhookWhatsapp(pool, montarPayloadDeTexto(whatsappMessageId, 'Oi'), undefined);
 
       const mensagem = await lerMensagemRecebida(whatsappMessageId);
-      assert.equal(resumo.respostasEnfileiradas, 0);
+      assert.equal(resumo.decisoesAgendadas, 0);
       assert.ok(mensagem.resposta_decidida_em);
       assert.equal(await contarJobsDaMensagem(mensagem.id), 0);
     });

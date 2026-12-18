@@ -293,4 +293,26 @@ describe('aviso de fora do horário ligado ou desligado no banco (#17)', { skip:
     assert.equal(oficina?.nome, 'Aviso (core)');
     assert.equal(oficina?.avisoForaDoHorarioAtivo, true);
   });
+
+  it('limite de respostas do bot (#18): padrão 30; 5 e 100 gravam; campo ausente não muda', async () => {
+    assert.equal((await buscarDadosDaOficina(pool, oficinaId))?.limiteRespostasBotPorConversa, 30);
+    assert.equal((await atualizarDadosDaOficina(pool, oficinaId, { limiteRespostasBotPorConversa: 5 }))?.limiteRespostasBotPorConversa, 5);
+    assert.equal((await atualizarDadosDaOficina(pool, oficinaId, { nome: 'Aviso (core)' }))?.limiteRespostasBotPorConversa, 5);
+    assert.equal((await atualizarDadosDaOficina(pool, oficinaId, { limiteRespostasBotPorConversa: 100 }))?.limiteRespostasBotPorConversa, 100);
+    await atualizarDadosDaOficina(pool, oficinaId, { limiteRespostasBotPorConversa: 30 });
+  });
+
+  it('limite de respostas do bot (#18): 4, 101, 7.5, texto e null lançam ErroDeValidacao e não mudam nada', async () => {
+    for (const valorInvalido of [4, 101, 7.5, '30', null]) {
+      await assert.rejects(
+        atualizarDadosDaOficina(pool, oficinaId, { nome: 'Não deveria gravar', limiteRespostasBotPorConversa: valorInvalido as unknown as number }),
+        (erro: unknown) =>
+          erro instanceof ErroDeValidacao && erro.message === 'O limite de respostas do bot por conversa precisa ser um inteiro de 5 a 100',
+        JSON.stringify(valorInvalido),
+      );
+    }
+    const oficina = await buscarDadosDaOficina(pool, oficinaId);
+    assert.equal(oficina?.nome, 'Aviso (core)');
+    assert.equal(oficina?.limiteRespostasBotPorConversa, 30);
+  });
 });

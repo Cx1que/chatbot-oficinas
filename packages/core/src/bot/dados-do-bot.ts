@@ -1,4 +1,4 @@
-import type { PoolDeConexoes } from '@oficinabot/banco';
+import type { ConexaoDoBanco, PoolDeConexoes } from '@oficinabot/banco';
 import { listarBloqueiosNoPeriodo, somarDias } from '../agenda/bloqueios.ts';
 import { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina } from '../agenda/fuso-horario.ts';
 import { buscarHorariosDeFuncionamento } from '../agenda/horarios-funcionamento.ts';
@@ -7,6 +7,7 @@ import { listarServicos } from '../servicos/servicos.ts';
 import { DIAS_PARA_PROCURAR_A_PROXIMA_ABERTURA } from './fluxo-fora-do-horario.ts';
 import type { InformacoesDaOficina } from './fluxo-informacoes.ts';
 import { interpretarMedidaDoPneu, type PneusDaMedidaPedida } from './fluxo-pneus.ts';
+import type { LimiteDeRespostasDaConversa } from './limite-de-respostas.ts';
 import type { ContextoDaEtapa, ConversaParaOBot, MensagemParaOBot, OficinaParaOBot } from './responder-mensagem-do-bot.ts';
 
 // Carrega o que responderMensagemDoBot precisa e grava o novo estado da conversa.
@@ -15,6 +16,8 @@ import type { ContextoDaEtapa, ConversaParaOBot, MensagemParaOBot, OficinaParaOB
 export interface DadosParaOBot {
   oficina: OficinaParaOBot;
   conversa: ConversaParaOBot;
+  /** Contagem de respostas do bot na conversa e o limite da oficina (#18), para decidirRespostaDoBot. */
+  limiteDeRespostas: LimiteDeRespostasDaConversa;
 }
 
 interface LinhaOficinaDoBot {
@@ -26,18 +29,25 @@ interface LinhaOficinaDoBot {
   endereco: string | null;
   formas_pagamento: string | null;
   fuso_horario: string;
+  limite_respostas_bot_por_conversa: number;
 }
 
 interface LinhaConversaDoBot {
   etapa_atual: string | null;
   contexto_etapa: ContextoDaEtapa;
   aviso_fora_do_horario_em: Date | null;
+  quantidade_respostas_bot: number;
 }
 
-/** A mensagem recebida, já gravada, para a qual o bot vai responder. */
+/**
+ * A mensagem para a qual o bot vai responder: a do grupo de mensagens picadas (#18), já
+ * juntada, com o instante da última. As mensagens do grupo já estão gravadas.
+ */
 export interface MensagemParaCarregarOBot extends Pick<MensagemParaOBot, 'conteudoTexto' | 'idDaOpcaoEscolhida' | 'recebidaEm'> {
-  /** mensagem.id da mensagem recebida. */
-  mensagemId: string;
+  /** mensagem.id de cada mensagem do grupo (uma só, se o cliente mandou uma). */
+  idsDasMensagensDoGrupo: string[];
+  /** Instante da primeira mensagem do grupo. */
+  grupoComecouEm: Date;
 }
 
 /**
@@ -60,13 +70,14 @@ export async function carregarDadosParaOBot(
             endereco,
             formas_pagamento,
             fuso_horario,
+            limite_respostas_bot_por_conversa,
             EXISTS (SELECT 1 FROM pneu_estoque WHERE oficina_id = $1) AS tem_pneus_cadastrados
        FROM oficina
       WHERE id = $1`,
     [oficinaId],
   );
   const resultadoConversa = await pool.query<LinhaConversaDoBot>(
-    `SELECT etapa_atual, contexto_etapa, aviso_fora_do_horario_em FROM conversa WHERE id = $2 AND oficina_id = $1`,
+    `SELECT etapa_atual, contexto_etapa, aviso_fora_do_horario_em, quantidade_respostas_bot FROM conversa WHERE id = $2 AND oficina_id = $1`,
     [oficinaId, conversaId],
   );
   const linhaOficina = resultadoOficina.rows[0];
@@ -103,6 +114,10 @@ export async function carregarDadosParaOBot(
       mensagemAnteriorDoClienteEm,
       avisoForaDoHorarioEm: linhaConversa.aviso_fora_do_horario_em,
     },
+    limiteDeRespostas: {
+      quantidadeRespostasBot: linhaConversa.quantidade_respostas_bot,
+      limiteRespostasBotPorConversa: linhaOficina.limite_respostas_bot_por_conversa,
+    },
   };
 }
 
@@ -134,10 +149,11 @@ async function carregarInformacoesDaOficina(
 }
 
 /**
- * Instante da mensagem de entrada do cliente anterior a esta, na mesma conversa (#97).
+ * Instante da mensagem de entrada do cliente anterior ao grupo, na mesma conversa (#97, #18).
  * Não usa conversa.ultima_mensagem_em, que já foi atualizada com a mensagem atual ao gravá-la.
- * Ignora a própria mensagem (pelo id) e as mensagens de saída do bot, e só olha para trás no
- * tempo, o que vale também para a duplicada com resposta pendente e para a entregue fora de ordem.
+ * Ignora as mensagens do grupo (pelo id) e as de saída do bot, e só olha para trás no tempo a
+ * partir da primeira do grupo, o que vale também para a duplicada com resposta pendente e para a
+ * entregue fora de ordem.
  */
 async function buscarMensagemAnteriorDoClienteEm(
   pool: PoolDeConexoes,
@@ -151,9 +167,9 @@ async function buscarMensagemAnteriorDoClienteEm(
       WHERE oficina_id = $1
         AND conversa_id = $2
         AND direcao = 'entrada'
-        AND id <> $3
+        AND id <> ALL($3::uuid[])
         AND criado_em <= $4`,
-    [oficinaId, conversaId, mensagem.mensagemId, mensagem.recebidaEm],
+    [oficinaId, conversaId, mensagem.idsDasMensagensDoGrupo, mensagem.grupoComecouEm],
   );
   return resultado.rows[0]?.anterior_em ?? null;
 }
@@ -184,21 +200,24 @@ async function carregarPneusDaMedidaPedida(
  * Devolve false se a conversa não for desta oficina.
  */
 export async function gravarEtapaDaConversa(
-  pool: PoolDeConexoes,
+  executor: PoolDeConexoes | ConexaoDoBanco,
   oficinaId: string,
   conversaId: string,
   novaEtapa: string,
   novoContexto: ContextoDaEtapa,
   avisoForaDoHorarioDadoEm: Date | null = null,
+  novaQuantidadeRespostasBot: number | null = null,
 ): Promise<boolean> {
   // GREATEST ignora o null: sem aviso agora, o valor gravado continua o mesmo.
-  const resultado = await pool.query(
+  // A contagem de respostas do bot (#18) muda no mesmo UPDATE; null a mantém.
+  const resultado = await executor.query(
     `UPDATE conversa
         SET etapa_atual = $3,
             contexto_etapa = $4,
-            aviso_fora_do_horario_em = GREATEST(aviso_fora_do_horario_em, $5::timestamptz)
+            aviso_fora_do_horario_em = GREATEST(aviso_fora_do_horario_em, $5::timestamptz),
+            quantidade_respostas_bot = COALESCE($6::integer, quantidade_respostas_bot)
       WHERE id = $2 AND oficina_id = $1`,
-    [oficinaId, conversaId, novaEtapa, JSON.stringify(novoContexto), avisoForaDoHorarioDadoEm],
+    [oficinaId, conversaId, novaEtapa, JSON.stringify(novoContexto), avisoForaDoHorarioDadoEm, novaQuantidadeRespostasBot],
   );
   return resultado.rowCount === 1;
 }

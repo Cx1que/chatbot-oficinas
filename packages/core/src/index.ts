@@ -17,12 +17,15 @@ export {
   atualizarDadosDaOficina,
   buscarDadosDaOficina,
   CAPACIDADE_MAXIMA_DE_ATENDIMENTOS,
+  LIMITE_MAXIMO_DE_RESPOSTAS_DO_BOT,
+  LIMITE_MINIMO_DE_RESPOSTAS_DO_BOT,
   CAPACIDADE_MINIMA_DE_ATENDIMENTOS,
   FUSO_HORARIO_PADRAO,
   FUSOS_HORARIOS_DO_BRASIL,
   NICHOS_DE_OFICINA,
   TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO,
   validarCapacidadeDeAtendimentos,
+  validarLimiteDeRespostasDoBot,
   validarFusoHorario,
   validarMensagemPadrao,
   validarNichos,
@@ -121,6 +124,20 @@ export {
   type RespostaDoBot,
 } from './bot/responder-mensagem-do-bot.ts';
 export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot, type MensagemParaCarregarOBot } from './bot/dados-do-bot.ts';
+export { grupoSoTemEncerramentos, montarMensagemDoGrupo } from './bot/agrupar-mensagens.ts';
+export {
+  decidirRespostaDoBot,
+  TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE,
+  type DecisaoDoBot,
+  type LimiteDeRespostasDaConversa,
+} from './bot/limite-de-respostas.ts';
+export {
+  buscarGrupoParaDecidir,
+  marcarGrupoComoDecidido,
+  travarDecisoesDaConversa,
+  type GrupoParaDecidir,
+  type MensagemPendenteDoGrupo,
+} from './mensagens/grupo-de-mensagens-pendentes.ts';
 export {
   descreverDuracaoDoServico,
   descreverPrecoDoServico,
@@ -155,7 +172,9 @@ export {
 } from './bot/fluxo-pneus.ts';
 export {
   comecaComSaudacao,
+  EMOJIS_DE_ENCERRAMENTO,
   ehSaudacao,
+  ehSoEncerramento,
   identificarOpcaoPorPalavraChave,
   normalizarTexto,
   PALAVRAS_CHAVE_DAS_INFORMACOES,
@@ -163,6 +182,7 @@ export {
   PALAVRAS_CHAVE_DO_ATENDENTE,
   PALAVRAS_CHAVE_DOS_PNEUS,
   PALAVRAS_CHAVE_DOS_PRECOS,
+  PALAVRAS_DE_ENCERRAMENTO,
   SAUDACOES_QUE_REABREM_O_MENU,
   type OpcaoDoMenuPorPalavraChave,
 } from './bot/entender-texto.ts';

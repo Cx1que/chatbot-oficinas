@@ -50,14 +50,16 @@ docker-compose.yml   postgres, redis, seaweedfs
 
 1. A Meta chama o webhook (`POST /webhooks/whatsapp`).
 2. A API valida a assinatura (`X-Hub-Signature-256`), enfileira o evento no Redis e responde 200 na hora. A Meta exige resposta rápida e reenvia se demorar.
-3. O worker processa a fila:
-   - ignora mensagens já processadas (idempotência pelo `whatsapp_message_id`, que é `UNIQUE` no banco);
-   - agrupa mensagens picadas do cliente (debounce de alguns segundos) e responde uma vez só;
-   - ignora "ok", agradecimentos e figurinhas;
-   - não responde se a conversa estiver com um humano;
-   - respeita um limite de respostas do bot por conversa e, ao atingi-lo, encaminha ao dono.
-4. Clique em botão ou lista → fluxo fixo no código, sem LLM. Texto livre ou áudio → LLM (V2).
-5. A resposta sai como **uma** mensagem (texto completo, botões ou lista), porque cada mensagem enviada pode ser cobrada.
+3. O worker processa a fila do webhook: ignora mensagens já processadas (idempotência pelo `whatsapp_message_id`, que é `UNIQUE` no banco), grava a mensagem e **agenda a decisão** da resposta para daqui a alguns segundos (fila `decisao-resposta`, #18). Não responde na hora.
+4. A decisão, quando roda (detalhes em "Mensagens picadas, encerramentos e limite"):
+   - se o cliente mandou outra mensagem nesse meio-tempo, espera por ela: **só a mais nova responde pelo grupo** de mensagens picadas, uma vez só;
+   - não responde com o bot pausado (#34), lido na hora da decisão;
+   - ignora grupos só de "ok", agradecimentos, figurinhas e reações;
+   - não responde se a conversa estiver com um humano (#16, ainda por fazer);
+   - respeita o limite de respostas do bot por conversa: a última avisa que alguém da oficina vai continuar e, depois dela, o bot fica em silêncio;
+   - senão, chama a função pura do bot, enfileira a resposta na fila `envio-whatsapp` e marca o grupo como decidido.
+5. Clique em botão ou lista → fluxo fixo no código, sem LLM. Texto livre ou áudio → LLM (V2).
+6. A resposta sai como **uma** mensagem (texto completo, botões ou lista), porque cada mensagem enviada pode ser cobrada.
 
 ### Como o webhook e a idempotência funcionam (issue #2)
 
@@ -147,7 +149,7 @@ A documentação sai das próprias rotas do Fastify (`@fastify/swagger`, OpenAPI
 
 ## Configurações por oficina
 
-Quando oficinas querem comportamentos diferentes, a diferença vira **configuração da oficina** (uma coluna em `oficina`, no `GET`/`PATCH /oficina`), com um **padrão sensato** para quem não mexe. O código é um só para todas as oficinas: nunca há ramificação ou versão por cliente. Cada configuração nova é mais uma coisa para o dono entender, então ela só entra quando uma oficina real pede. Exemplos: mensagens padrão (#34), pausa do bot (#34) e aviso de fora do horário (#17).
+Quando oficinas querem comportamentos diferentes, a diferença vira **configuração da oficina** (uma coluna em `oficina`, no `GET`/`PATCH /oficina`), com um **padrão sensato** para quem não mexe. O código é um só para todas as oficinas: nunca há ramificação ou versão por cliente. Cada configuração nova é mais uma coisa para o dono entender, então ela só entra quando uma oficina real pede. Exemplos: mensagens padrão (#34), pausa do bot (#34), aviso de fora do horário (#17) e limite de respostas do bot por conversa (#18).
 
 ## Catálogo de serviços (issues #24 a #27)
 
@@ -193,7 +195,7 @@ Quando oficinas querem comportamentos diferentes, a diferença vira **configura�
 - **Até 1024 caracteres:** o limite do WhatsApp para o corpo de uma mensagem com botões ou lista (a de boas-vindas vai junto com o menu). Emoji conta como um caractere.
 - **Sem variáveis no MVP:** o texto é enviado como está (nada de `{nome}` ou `{horario}`). Se as oficinas pedirem, entra depois.
 - **Pausa da oficina inteira x pausa de uma conversa:** `oficina.bot_ativo` (alterado só pelo `PATCH /oficina/bot`) pausa o bot para todos os clientes; é o "desligar o bot" das configurações. A pausa de uma conversa, quando um humano assume o atendimento, é outra coisa (`conversa.atendida_por_humano`, #16). O `PATCH /oficina` recusa `botAtivo`, para que salvar os dados da oficina nunca pause o bot sem querer.
-- **Com o bot pausado, nada se perde:** a mensagem do cliente continua gravada e aparece no painel; o worker só não responde e marca a resposta como decidida. A checagem fica antes de qualquer resposta do bot (menu e fluxos). O `bot_ativo` é lido na mesma consulta que encontra a oficina ao gravar a mensagem.
+- **Com o bot pausado, nada se perde:** a mensagem do cliente continua gravada e aparece no painel; o worker só não responde e marca a resposta como decidida. A checagem fica antes de qualquer resposta do bot (menu e fluxos). Desde a #18, o `bot_ativo` é lido na hora da decisão, não ao gravar a mensagem: pausar o bot durante a espera para agrupar já impede a resposta.
 - **Resposta já na fila ainda é enviada:** pausar não cancela os jobs de envio que já estavam na fila. Mensagens recebidas durante a pausa não são respondidas depois que o bot é reativado.
 
 ## Bot: menu inicial (issue #10)
@@ -215,8 +217,8 @@ A estrutura que os fluxos do bot (#11, #12, #13, #15, #16, #17, #18) vão usar.
   7. Conversa sem etapa (primeira mensagem) ou recomeçada depois de 12h: boas-vindas + menu.
   8. Qualquer outra coisa (texto livre, figurinha, áudio, imagem, id desconhecido): "Não entendi 😅 Escolha uma das opções:" + menu, numa mensagem só.
 - **Placeholders até cada fluxo:** por enquanto cada opção ainda sem fluxo responde "Essa opção ainda está em construção. Escolha outra:" com o menu, e a etapa fica `'menu'`. O `switch` de `responderOpcaoDoMenu` marca o ponto que cada issue substitui (#13 agendamento, #16 atendente).
-- **Fora daqui:** ignorar "ok"/figurinhas e limitar as respostas do bot é da #18.
-- **No worker** (`apps/worker/src/responder-mensagem.ts`): carrega os dados, chama a função pura, enfileira o envio com o `jobId` determinístico e **só depois** grava a nova etapa. Se o processo cair entre enfileirar e gravar a etapa, a resposta ainda não foi marcada como decidida: a repetição do job do webhook decide de novo a partir da etapa antiga (mesmo resultado), o `jobId` descarta o segundo envio e a etapa é gravada. A checagem do bot pausado continua antes de tudo, em `processar-webhook-whatsapp.ts`.
+- **Fora daqui:** ignorar "ok"/figurinhas e limitar as respostas do bot ficam antes da função pura (#18, veja "Mensagens picadas, encerramentos e limite").
+- **No worker** (`apps/worker/src/responder-mensagem.ts`, job da fila `decisao-resposta` desde a #18): carrega os dados, chama a função pura, enfileira o envio com o `jobId` determinístico e **só depois** grava a nova etapa e marca a decisão, tudo numa transação. Se o processo cair entre enfileirar e gravar a etapa, a transação é desfeita: a repetição do job decide de novo a partir da etapa antiga (mesmo resultado), o `jobId` descarta o segundo envio e a etapa é gravada. A checagem do bot pausado vem antes de tudo, na própria decisão.
 - **Eco removido:** a resposta provisória de desenvolvimento (`WORKER_RESPOSTA_ECO`) saiu; o bot responde sempre, exceto com o bot pausado.
 
 ### Preços e serviços (issue #11)
@@ -272,6 +274,36 @@ A estrutura que os fluxos do bot (#11, #12, #13, #15, #16, #17, #18) vão usar.
 - **Ligar ou desligar por oficina:** `oficina.aviso_fora_do_horario_ativo` (padrão true), alterado pelo dono no `PATCH /oficina` (`avisoForaDoHorarioAtivo`). Desligado, o aviso nunca entra e `aviso_fora_do_horario_em` não é gravado: o bot responde fora do horário como no horário. Para oficinas que preferem não avisar, por exemplo porque alguém responde à noite.
 - **Bot pausado** (#34) continua antes de tudo: não responde e não grava o aviso.
 
+### Mensagens picadas, encerramentos e limite (issue #18)
+
+Três regras de economia de mensagens, todas no job de decisão (`apps/worker/src/responder-mensagem.ts`), antes da função pura do bot.
+
+**Agrupar mensagens picadas (debounce).** Clientes de WhatsApp mandam "oi", "tudo bem?" e "quanto custa?" em três mensagens seguidas; responder cada uma gastaria três mensagens e responderia a perguntas pela metade.
+
+- **Job atrasado:** o job do webhook só grava a mensagem e agenda a decisão (`criarAgendarDecisao`, `apps/worker/src/agendar-decisao.ts`) na fila **`decisao-resposta`**, com atraso de `WORKER_ESPERA_PARA_AGRUPAR_MS` (padrão 4000, de 0 a 60000) e `jobId` determinístico `decidir-<id da mensagem>`. Uma duplicada do webhook com a decisão ainda pendente agenda de novo, e o `jobId` impede o job em dobro.
+- **Por que uma fila nova:** o job do webhook continua curto (grava e agenda) e a sua repetição não espera o atraso; a decisão tem as próprias tentativas (5, espera exponencial) e o próprio painel de falhas, sem se misturar com o webhook nem com o envio (que tem a janela de 24h e os erros da Meta).
+- **Só a mais nova responde pelo grupo:** cada mensagem tem o seu job. Quando ele roda, `buscarGrupoParaDecidir` (`packages/core/src/mensagens/grupo-de-mensagens-pendentes.ts`) lê as mensagens de entrada da conversa ainda sem `resposta_decidida_em`, em ordem (`criado_em`, o instante do WhatsApp, e o `id` no empate):
+  - se existe uma pendente **mais nova**, este job termina sem fazer nada (`aguardando_a_mais_nova`): o job dela, que roda depois, responde pelo grupo inteiro. A mais antiga não se marca como decidida, senão sairia do grupo antes de a mais nova rodar; a garantia de que ela será decidida é que toda pendente mais nova tem o seu próprio job agendado.
+  - se é a mais nova, o grupo são todas as pendentes: uma resposta só (envio com `jobId` `resposta-<id da mais nova>`) e, depois de enfileirar, a marcação de **todas** as mensagens do grupo.
+  - se a mensagem já foi decidida (por um grupo anterior ou numa repetição), nada a fazer (`ja_decidida`).
+- **Como o grupo vira uma entrada para o bot** (`montarMensagemDoGrupo`, `bot/agrupar-mensagens.ts`, pura): se a última foi um clique, responde ao clique (o cliente já escolheu); senão, os textos das mensagens de texto, juntados com quebra de linha, viram uma mensagem de texto com o instante da última. Assim "175/65" + "R14" vira "175/65\nR14" e encontra o pneu. O instante anterior do cliente, que decide o recomeço depois de 12h (#97), passa a ser o da última mensagem **antes** do grupo.
+- **Garantias:** a decisão roda numa transação com `pg_advisory_xact_lock` por conversa (`travarDecisoesDaConversa`): duas decisões da mesma conversa nunca se cruzam. Enfileirar o envio, gravar a etapa e marcar o grupo acontecem nessa ordem, dentro da transação. Se o processo cair depois de enfileirar e antes do COMMIT, nada fica marcado; a repetição do job monta o mesmo grupo, chega à mesma resposta e o `jobId` do envio descarta a segunda. Nenhuma mensagem fica sem decisão: ou a transação confirma tudo, ou o job falha e o BullMQ o repete. Todas as consultas levam `oficina_id` no WHERE.
+- **Limite aceito:** se o processo cair depois de enfileirar e, antes da repetição, chegar outra mensagem do cliente, o grupo da repetição é maior e a mais nova é outra: o cliente pode receber duas respostas (a já enfileirada e a do grupo novo). Exige uma queda no meio de uma decisão e uma mensagem nova nos segundos seguintes.
+
+**Ignorar encerramentos.** "ok", "obrigado" e "👍" encerram a conversa; responder com o menu de novo gastaria uma mensagem e incomodaria.
+
+- `ehSoEncerramento` (`bot/entender-texto.ts`, pura): depois de `normalizarTexto`, o texto é composto só de `PALAVRAS_DE_ENCERRAMENTO` (ok, okay, obrigado, obrigada, obg, brigado, valeu, vlw, blz, beleza, show, tmj, top, certo, combinado, perfeito; a última letra pode se repetir, como "okkk" e "valeuuu") e `EMOJIS_DE_ENCERRAMENTO` (👍 🙏 👌 ❤️ 😊 🙂, com ou sem tom de pele), em qualquer combinação e com pontuação. "ok, e o pneu 175/65 R14?" não é encerramento.
+- `grupoSoTemEncerramentos` (`bot/agrupar-mensagens.ts`): todas as mensagens do grupo são encerramento, figurinha (`sticker`) ou reação. A reação chega do WhatsApp como uma mensagem do tipo `reaction` (sem texto), e é gravada como as outras.
+- Nesse caso o bot não responde: marca o grupo como decidido, sem mudar a etapa nem o contexto e sem contar no limite. Encerramento junto com outro conteúdo no mesmo grupo ("ok" + "quanto custa?") responde normalmente.
+
+**Limite de respostas do bot por conversa.** Protege a oficina de uma conversa em que o bot não está ajudando (e de gastar mensagens com ela).
+
+- **Configuração da oficina:** `oficina.limite_respostas_bot_por_conversa`, padrão **30**, de 5 a 100 (CHECK no banco e validação no core e no esquema), alterado pelo dono no `PATCH /oficina` (`limiteRespostasBotPorConversa`).
+- **Contagem:** `conversa.quantidade_respostas_bot` conta as respostas do bot enfileiradas na conversa, gravada no mesmo UPDATE da etapa (`gravarEtapaDaConversa`). Encerramentos, bot pausado e silêncio não contam.
+- **Regra** (`decidirRespostaDoBot`, `bot/limite-de-respostas.ts`, pura, por fora de `responderMensagemDoBot`): abaixo de limite - 1, a resposta normal; em limite - 1, no lugar da resposta do fluxo, a última: "Vou chamar alguém da oficina para continuar o seu atendimento 🙂" (texto simples, sem mudar a etapa; também conta); a partir do limite, silêncio: o grupo é marcado como decidido, sem resposta e sem mudar a etapa.
+- **Zera no recomeço:** quando a conversa recomeça (#97, mais de 12h desde a mensagem anterior do cliente), a contagem volta a 0 e a resposta do recomeço já conta como 1.
+- **Integração futura:** hoje a mensagem final só avisa. A #16 vai, nesse mesmo ponto (comentário em `limite-de-respostas.ts`), passar a conversa para um humano (`conversa.atendida_por_humano`); a devolução da conversa ao bot pelo painel (#22) deve zerar a contagem.
+
 ## Canal de mensagens trocável e simulador
 
 O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o acesso à Meta está pendente (veja "Situação da conta Meta"), e o desenvolvimento não pode depender disso.
@@ -285,7 +317,7 @@ O bot fala com uma interface própria, não com a Meta diretamente. Motivo: o ac
 - **Idempotência:** o worker só enfileira resposta quando `registrarMensagemRecebida` devolve `registrada`, ou `duplicada` com a decisão ainda pendente (duplicada já decidida ou oficina desconhecida não responde). O `jobId` é determinístico, `resposta-<id da mensagem recebida>` (hífen: o BullMQ recusa `:` em ids próprios), e o job concluído fica guardado por 24h: nesse período a mesma mensagem não gera um segundo job.
 - **Processador do envio**, nesta ordem: (1) confere a janela de 24h da conversa (`janelaDeAtendimentoEstaAberta`); fechada, não envia (fora da janela só template aprovado, que ainda não existe), registra um aviso e conclui o job sem erro; (2) envia pelo `CanalDeMensagens`; (3) grava em `mensagem` com `registrarMensagemEnviada(pool, oficinaId, ...)`: direção `saida`, autor `bot`, o `whatsapp_message_id` devolvido, tipo, texto (o corpo, para botões e lista), `categoria_cobranca = 'servico'` e `status_entrega = 'enviada'` (o status "sent" da Meta pode chegar antes da gravação terminar).
 - **Confiabilidade do envio (issue #80):** três cuidados para que o cliente receba **exatamente uma** resposta mesmo com falhas no meio do caminho.
-  1. **Decisão marcada no banco** (`mensagem.resposta_decidida_em`). Gravar a mensagem recebida e enfileirar a resposta são passos separados (Postgres e Redis): se o Redis falhasse entre os dois, a repetição do job do webhook veria a mensagem como "duplicada" e nunca responderia. Agora o worker decide a resposta quando a mensagem é `registrada` **ou** `duplicada` com `respostaPendente`, e só marca a decisão (`marcarRespostaDecidida(pool, oficinaId, mensagemId)`) depois de enfileirar, ou de decidir não responder, por exemplo com o bot pausado. Se o enfileiramento lança erro, nada é marcado e o erro sobe: o BullMQ repete e a decisão é tomada de novo. Se a decisão rodar duas vezes, o `jobId` determinístico impede a segunda resposta. A migração marcou como decididas as mensagens recebidas antes dela, para uma reentrega antiga não gerar resposta atrasada.
+  1. **Decisão marcada no banco** (`mensagem.resposta_decidida_em`). Gravar a mensagem recebida e enfileirar a resposta são passos separados (Postgres e Redis): se o Redis falhasse entre os dois, a repetição do job do webhook veria a mensagem como "duplicada" e nunca responderia. Agora o worker decide a resposta quando a mensagem é `registrada` **ou** `duplicada` com `respostaPendente`, e só marca a decisão (`marcarRespostaDecidida(pool, oficinaId, mensagemId)`) depois de enfileirar, ou de decidir não responder, por exemplo com o bot pausado. Se o enfileiramento lança erro, nada é marcado e o erro sobe: o BullMQ repete e a decisão é tomada de novo. Se a decisão rodar duas vezes, o `jobId` determinístico impede a segunda resposta. Desde a #18 a decisão é um job atrasado da fila `decisao-resposta`, que marca todas as mensagens do grupo depois de enfileirar (veja "Mensagens picadas, encerramentos e limite"). A migração marcou como decididas as mensagens recebidas antes dela, para uma reentrega antiga não gerar resposta atrasada.
   2. **Id do envio guardado no job** (`whatsappMessageIdEnviado`). Se o envio desse certo e a gravação da saída falhasse, a repetição enviaria de novo. Agora, logo depois do envio, o worker grava o `whatsapp_message_id` nos dados do próprio job (`job.updateData`); numa repetição, com o id já guardado, não confere a janela nem envia: só conclui a gravação, que é idempotente (`ON CONFLICT` no `whatsapp_message_id`).
   3. **Erros definitivos** (`apps/worker/src/erros-de-envio.ts`). Limite do WhatsApp estourado (`ErroDeLimiteDoWhatsapp`) e HTTP 400 não se resolvem com o tempo: viram `UnrecoverableError` do BullMQ, o job acaba na primeira tentativa e o motivo vai para o log. Rede, tempo limite, 401, 403, 429 e 5xx continuam com as tentativas e a espera exponencial, porque podem se resolver (configuração corrigida, limite de taxa, instabilidade). A classificação fica no worker: o pacote `whatsapp` não depende do BullMQ.
   - **O que ainda pode duplicar:** se o envio der certo e o próprio Redis falhar ao guardar o id no job, a repetição envia de novo. É uma janela bem menor que a anterior (só o Redis, logo depois do envio) e só fecharia de vez com um id de idempotência aceito pela Meta, que a Cloud API não oferece.
