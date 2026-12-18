@@ -1,7 +1,23 @@
+import { ehSoEncerramento } from './entender-texto.ts';
 import type { MensagemParaOBot } from './responder-mensagem-do-bot.ts';
 
 // Mensagens picadas (issue #18): peça pura que transforma o grupo de mensagens pendentes de
 // uma conversa numa entrada só para responderMensagemDoBot.
+
+/** Figurinha e reação (o WhatsApp manda a reação como uma mensagem do tipo "reaction"). */
+const TIPOS_SEM_RESPOSTA = ['sticker', 'reaction'];
+
+/**
+ * Todas as mensagens do grupo são encerramento ("ok", "obrigado", "👍"), figurinha ou reação:
+ * o bot não responde. Encerramento junto com outro conteúdo no grupo: responde normalmente.
+ */
+export function grupoSoTemEncerramentos(mensagensDoGrupo: MensagemParaOBot[]): boolean {
+  return mensagensDoGrupo.every(
+    (mensagem) =>
+      TIPOS_SEM_RESPOSTA.includes(mensagem.tipo) ||
+      (mensagem.tipo === 'text' && mensagem.conteudoTexto !== null && ehSoEncerramento(mensagem.conteudoTexto)),
+  );
+}
 
 /**
  * O grupo, em ordem, vira uma mensagem: se a última é um clique (botão ou lista), vale o

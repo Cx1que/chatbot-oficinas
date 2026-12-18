@@ -121,7 +121,7 @@ export {
   type RespostaDoBot,
 } from './bot/responder-mensagem-do-bot.ts';
 export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot, type MensagemParaCarregarOBot } from './bot/dados-do-bot.ts';
-export { montarMensagemDoGrupo } from './bot/agrupar-mensagens.ts';
+export { grupoSoTemEncerramentos, montarMensagemDoGrupo } from './bot/agrupar-mensagens.ts';
 export {
   buscarGrupoParaDecidir,
   marcarGrupoComoDecidido,
@@ -163,7 +163,9 @@ export {
 } from './bot/fluxo-pneus.ts';
 export {
   comecaComSaudacao,
+  EMOJIS_DE_ENCERRAMENTO,
   ehSaudacao,
+  ehSoEncerramento,
   identificarOpcaoPorPalavraChave,
   normalizarTexto,
   PALAVRAS_CHAVE_DAS_INFORMACOES,
@@ -171,6 +173,7 @@ export {
   PALAVRAS_CHAVE_DO_ATENDENTE,
   PALAVRAS_CHAVE_DOS_PNEUS,
   PALAVRAS_CHAVE_DOS_PRECOS,
+  PALAVRAS_DE_ENCERRAMENTO,
   SAUDACOES_QUE_REABREM_O_MENU,
   type OpcaoDoMenuPorPalavraChave,
 } from './bot/entender-texto.ts';

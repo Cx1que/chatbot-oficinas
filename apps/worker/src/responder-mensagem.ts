@@ -5,6 +5,7 @@ import {
   buscarGrupoParaDecidir,
   carregarDadosParaOBot,
   gravarEtapaDaConversa,
+  grupoSoTemEncerramentos,
   marcarGrupoComoDecidido,
   montarMensagemDoGrupo,
   responderMensagemDoBot,
@@ -37,10 +38,10 @@ export const OPCOES_PADRAO_DO_JOB_DE_ENVIO = {
 
 /**
  * respondeu: enfileirou a resposta ao grupo. aguardando_a_mais_nova: uma pendente mais nova
- * responde por esta. ja_decidida: um grupo anterior (ou uma repetição) já decidiu. bot_pausado:
- * marcou o grupo sem responder.
+ * responde por esta. ja_decidida: um grupo anterior (ou uma repetição) já decidiu. bot_pausado e
+ * so_encerramentos ("ok", "obrigado", figurinha, reação): marcou o grupo sem responder.
  */
-export type ResultadoDaDecisao = 'respondeu' | 'aguardando_a_mais_nova' | 'ja_decidida' | 'bot_pausado';
+export type ResultadoDaDecisao = 'respondeu' | 'aguardando_a_mais_nova' | 'ja_decidida' | 'bot_pausado' | 'so_encerramentos';
 
 /** Decide a resposta agendada por uma mensagem recebida (o job da fila decisao-resposta). */
 export type DecidirResposta = (dadosDaDecisao: DadosJobDecisaoResposta) => Promise<ResultadoDaDecisao>;
@@ -83,6 +84,11 @@ export function criarDecidirResposta(opcoes: { pool: PoolDeConexoes; filaDeEnvio
         idDaOpcaoEscolhida: mensagem.id === mensagemId ? dadosDaDecisao.idDaOpcaoEscolhida : null,
         recebidaEm: mensagem.recebidaEm,
       }));
+      // Só "ok", "obrigado", figurinha ou reação: sem resposta, e a etapa e o contexto ficam como estão.
+      if (grupoSoTemEncerramentos(mensagensDoGrupo)) {
+        await marcarGrupoComoDecidido(conexao, oficinaId, idsDasMensagensDoGrupo);
+        return 'so_encerramentos';
+      }
       const mensagemDoGrupo = montarMensagemDoGrupo(mensagensDoGrupo);
       const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, {
         conteudoTexto: mensagemDoGrupo.conteudoTexto,

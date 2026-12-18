@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { montarMensagemDoGrupo } from './agrupar-mensagens.ts';
+import { grupoSoTemEncerramentos, montarMensagemDoGrupo } from './agrupar-mensagens.ts';
 import type { MensagemParaOBot } from './responder-mensagem-do-bot.ts';
 
 const INICIO = new Date('2026-12-14T13:00:00Z');
@@ -54,5 +54,24 @@ describe('montarMensagemDoGrupo (#18)', () => {
 
   it('grupo vazio: erro', () => {
     assert.throws(() => montarMensagemDoGrupo([]), /vazio/);
+  });
+});
+
+describe('grupoSoTemEncerramentos (#18)', () => {
+  function reacao(segundos: number): MensagemParaOBot {
+    return { tipo: 'reaction', conteudoTexto: null, idDaOpcaoEscolhida: null, recebidaEm: emSegundos(segundos) };
+  }
+
+  it('só encerramentos, figurinhas e reações: sem resposta', () => {
+    assert.equal(grupoSoTemEncerramentos([texto('obrigado', 0)]), true);
+    assert.equal(grupoSoTemEncerramentos([figurinha(0)]), true);
+    assert.equal(grupoSoTemEncerramentos([reacao(0)]), true);
+    assert.equal(grupoSoTemEncerramentos([texto('ok', 0), figurinha(1), texto('valeu 👍', 2), reacao(3)]), true);
+  });
+
+  it('encerramento junto com outro conteúdo: responde', () => {
+    assert.equal(grupoSoTemEncerramentos([texto('ok', 0), texto('quanto custa?', 1)]), false);
+    assert.equal(grupoSoTemEncerramentos([figurinha(0), clique('menu:precos', 1)]), false);
+    assert.equal(grupoSoTemEncerramentos([texto('obrigado', 0), { tipo: 'audio', conteudoTexto: null, idDaOpcaoEscolhida: null, recebidaEm: emSegundos(1) }]), false);
   });
 });

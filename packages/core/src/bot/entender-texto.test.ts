@@ -2,13 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   comecaComSaudacao,
+  EMOJIS_DE_ENCERRAMENTO,
   ehSaudacao,
+  ehSoEncerramento,
   identificarOpcaoPorPalavraChave,
   PALAVRAS_CHAVE_DAS_INFORMACOES,
   PALAVRAS_CHAVE_DO_AGENDAMENTO,
   PALAVRAS_CHAVE_DO_ATENDENTE,
   PALAVRAS_CHAVE_DOS_PNEUS,
   PALAVRAS_CHAVE_DOS_PRECOS,
+  PALAVRAS_DE_ENCERRAMENTO,
   type OpcaoDoMenuPorPalavraChave,
 } from './entender-texto.ts';
 
@@ -124,5 +127,58 @@ describe('entendimento do texto livre (#97)', () => {
       assert.equal(identificarOpcaoPorPalavraChave('meu carro está fazendo um barulho estranho', COM_PNEUS), null);
       assert.equal(identificarOpcaoPorPalavraChave('', COM_PNEUS), null);
     });
+  });
+});
+
+describe('ehSoEncerramento (#18)', () => {
+  it('cada palavra e cada emoji sozinhos, com maiúsculas e acentos como o cliente escreve', () => {
+    for (const palavra of PALAVRAS_DE_ENCERRAMENTO) {
+      assert.equal(ehSoEncerramento(palavra), true, palavra);
+      assert.equal(ehSoEncerramento(palavra.toUpperCase()), true, palavra.toUpperCase());
+    }
+    for (const emoji of EMOJIS_DE_ENCERRAMENTO) {
+      assert.equal(ehSoEncerramento(emoji), true, emoji);
+    }
+    assert.equal(ehSoEncerramento('Obrigadá'), true);
+  });
+
+  it('combinações, pontuação, repetições, emoji sem o seletor de variação e com tom de pele', () => {
+    for (const texto of [
+      'ok, obrigado!!',
+      'valeu 👍',
+      'valeu👍',
+      'Ok ok',
+      'okkk',
+      'valeuuu!',
+      'blz, tmj',
+      'show... perfeito!',
+      'Certo. Combinado 🙏',
+      '👍👍👍',
+      '❤',
+      '👍🏽',
+      'obrigada 😊🙂',
+      '  vlw  ',
+      'ok?',
+    ]) {
+      assert.equal(ehSoEncerramento(texto), true, texto);
+    }
+  });
+
+  it('qualquer outro conteúdo pede resposta', () => {
+    for (const texto of [
+      'ok, e o pneu 175/65 R14?',
+      'obrigado, quanto custa o alinhamento?',
+      'oi',
+      'valeu, até amanhã',
+      'show de bola',
+      '😂',
+      'okay google',
+      'topzera',
+      '',
+      '!!!',
+      '175/65 R14',
+    ]) {
+      assert.equal(ehSoEncerramento(texto), false, JSON.stringify(texto));
+    }
   });
 });

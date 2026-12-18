@@ -15,7 +15,7 @@ const variaveisFaltando = !process.env.DATABASE_URL || !process.env.REDIS_URL;
 /** Espera pequena para os testes; em produção, WORKER_ESPERA_PARA_AGRUPAR_MS (padrão 4000). */
 const ESPERA_PARA_AGRUPAR_MS = 400;
 
-type ConteudoDoCliente = { texto: string } | { idDaOpcao: string; titulo: string };
+type ConteudoDoCliente = { texto: string } | { idDaOpcao: string; titulo: string } | { figurinha: true } | { reacaoA: string };
 
 // Integração: Postgres e Redis do docker-compose, com a fila de decisão e um Worker do BullMQ de verdade.
 describe('mensagens picadas: uma resposta pelo grupo (#18)', { skip: variaveisFaltando && 'DATABASE_URL ou REDIS_URL não definida' }, () => {
@@ -36,10 +36,17 @@ describe('mensagens picadas: uma resposta pelo grupo (#18)', { skip: variaveisFa
 
   function montarPayload(phoneNumberId: string, telefone: string, whatsappMessageId: string, conteudo: ConteudoDoCliente): object {
     proximoTimestamp += 1;
-    const mensagemMeta =
-      'texto' in conteudo
-        ? { type: 'text', text: { body: conteudo.texto } }
-        : { type: 'interactive', interactive: { type: 'list_reply', list_reply: { id: conteudo.idDaOpcao, title: conteudo.titulo } } };
+    let mensagemMeta: object;
+    if ('texto' in conteudo) {
+      mensagemMeta = { type: 'text', text: { body: conteudo.texto } };
+    } else if ('idDaOpcao' in conteudo) {
+      mensagemMeta = { type: 'interactive', interactive: { type: 'list_reply', list_reply: { id: conteudo.idDaOpcao, title: conteudo.titulo } } };
+    } else if ('figurinha' in conteudo) {
+      mensagemMeta = { type: 'sticker', sticker: { id: 'figurinha-teste', mime_type: 'image/webp' } };
+    } else {
+      // A reação chega como uma mensagem do tipo "reaction", apontando para a mensagem reagida.
+      mensagemMeta = { type: 'reaction', reaction: { message_id: conteudo.reacaoA, emoji: '👍' } };
+    }
     return {
       object: 'whatsapp_business_account',
       entry: [
@@ -288,6 +295,50 @@ describe('mensagens picadas: uma resposta pelo grupo (#18)', { skip: variaveisFa
     assert.equal(corpo(conteudoDaB), mensagemDeBoasVindasPadrao('Oficina Agrupar B'));
     const conversas = new Set((await lerMensagens([...idsDoPrimeiroCliente, ...idsDoSegundoCliente, ...idsDaOficinaB])).map((mensagem) => mensagem.conversa_id));
     assert.equal(conversas.size, 3);
+  });
+
+  describe('encerramentos', () => {
+    async function lerEtapa(conversaId: string) {
+      const resultado = await pool.query('SELECT etapa_atual, contexto_etapa FROM conversa WHERE id = $1', [conversaId]);
+      return resultado.rows[0];
+    }
+
+    it('"obrigado" sozinho: sem resposta, decidida, e a etapa e o contexto ficam como estavam', async () => {
+      const telefone = '5511955550011';
+      const [perguntaId] = await mandar(telefone, [{ idDaOpcao: 'menu:pneus', titulo: 'Consultar pneu' }]);
+      await esperarAsDecisoes();
+      const [pergunta] = await lerMensagens([perguntaId!]);
+      const etapaAntes = await lerEtapa(pergunta!.conversa_id);
+      assert.equal(etapaAntes.etapa_atual, 'aguardando_medida_do_pneu');
+
+      const [obrigadoId] = await mandar(telefone, [{ texto: 'Obrigado!' }]);
+      await esperarAsDecisoes();
+
+      const [obrigado] = await lerMensagens([obrigadoId!]);
+      assert.ok(obrigado!.resposta_decidida_em);
+      assert.equal((await jobsDeEnvioDaConversa(pergunta!.conversa_id)).length, 1, 'só a resposta à pergunta');
+      assert.deepEqual(await lerEtapa(pergunta!.conversa_id), etapaAntes);
+    });
+
+    it('figurinha sozinha, reação, e "ok" + figurinha + "valeu 👍" no mesmo grupo: sem resposta', async () => {
+      const [figurinhaId] = await mandar('5511955550012', [{ figurinha: true }]);
+      const grupoIds = await mandar('5511955550013', [{ texto: 'ok' }, { figurinha: true }, { texto: 'valeu 👍' }, { reacaoA: 'wamid.qualquer' }]);
+      await esperarAsDecisoes();
+
+      for (const ids of [[figurinhaId!], grupoIds]) {
+        const mensagens = await lerMensagens(ids);
+        assert.equal(mensagens.length, ids.length, 'a figurinha e a reação são gravadas como mensagens');
+        assert.ok(mensagens.every((mensagem) => mensagem.resposta_decidida_em !== null));
+        assert.equal((await jobsDeEnvioDaConversa(mensagens[0]!.conversa_id)).length, 0);
+      }
+    });
+
+    it('encerramento junto com outro conteúdo no grupo: responde normalmente', async () => {
+      const ids = await mandar('5511955550014', [{ texto: 'ok, obrigado' }, { texto: 'quanto custa?' }]);
+      await esperarAsDecisoes();
+
+      assert.equal(corpo(await respostaUnicaDoGrupo(ids)), TEXTO_DA_LISTA_DE_SERVICOS);
+    });
   });
 
   it('montarDadosDoJobDeDecisao leva o id do clique e o destino do evento', () => {
