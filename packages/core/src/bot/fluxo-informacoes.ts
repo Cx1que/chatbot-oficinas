@@ -1,5 +1,6 @@
 import { LIMITES_DO_WHATSAPP, type ConteudoDaMensagem } from '@oficinabot/whatsapp';
-import { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina } from '../agenda/fuso-horario.ts';
+import { dataEHorarioNoFusoDaOficina } from '../agenda/fuso-horario.ts';
+import { faixasDoDia, faixasEfetivasDoDia, type FaixaEfetiva, type PeriodoBloqueado } from '../agenda/faixas-efetivas.ts';
 import { nomeDoDiaDaSemana, type FaixaDeHorario, type SemanaDeFuncionamento } from '../agenda/horarios-funcionamento.ts';
 
 // Informações da oficina (issue #15): peças puras usadas por responder-mensagem-do-bot.ts.
@@ -12,13 +13,6 @@ const RETICENCIAS = '…';
 
 /** Segunda primeiro e domingo por último, como a oficina lê a semana. */
 const ORDEM_DOS_DIAS_NA_MENSAGEM = [1, 2, 3, 4, 5, 6, 0] as const;
-
-/** Período bloqueado na agenda. O motivo é interno da oficina e nem chega até o bot. */
-export interface PeriodoBloqueado {
-  inicio: Date;
-  /** Exclusivo. */
-  fim: Date;
-}
 
 export interface InformacoesDaOficina {
   endereco: string | null;
@@ -42,10 +36,6 @@ export interface IdsDosBotoesDasInformacoes {
 /** "Segunda-feira" → "Segunda"; "Sábado" fica igual. */
 export function nomeCurtoDoDia(diaSemana: number): string {
   return nomeDoDiaDaSemana(diaSemana).replace('-feira', '');
-}
-
-function faixasDoDia(semana: SemanaDeFuncionamento, diaSemana: number): FaixaDeHorario[] {
-  return semana.dias.find((dia) => dia.diaSemana === diaSemana)?.faixas ?? [];
 }
 
 export function semanaTemAlgumaFaixa(semana: SemanaDeFuncionamento): boolean {
@@ -85,63 +75,6 @@ export function agruparHorarioDaSemana(semana: SemanaDeFuncionamento): string[] 
       primeiroDia === ultimoDia ? nomeCurtoDoDia(primeiroDia) : `${nomeCurtoDoDia(primeiroDia)} a ${nomeCurtoDoDia(ultimoDia).toLowerCase()}`;
     return `${dias}: ${faixas}`;
   });
-}
-
-/** Faixa de horário de um dia já como instantes [inicio, fim), em milissegundos. */
-export interface FaixaEfetiva {
-  inicio: number;
-  fim: number;
-}
-
-/** Tira os períodos bloqueados das faixas e junta as que ficaram encostadas. */
-function subtrairBloqueios(faixas: FaixaEfetiva[], bloqueios: PeriodoBloqueado[]): FaixaEfetiva[] {
-  let restantes = faixas;
-  for (const bloqueio of bloqueios) {
-    const inicioDoBloqueio = bloqueio.inicio.getTime();
-    const fimDoBloqueio = bloqueio.fim.getTime();
-    restantes = restantes.flatMap((faixa) => {
-      if (fimDoBloqueio <= faixa.inicio || inicioDoBloqueio >= faixa.fim) {
-        return [faixa];
-      }
-      const pedacos: FaixaEfetiva[] = [];
-      if (inicioDoBloqueio > faixa.inicio) {
-        pedacos.push({ inicio: faixa.inicio, fim: inicioDoBloqueio });
-      }
-      if (fimDoBloqueio < faixa.fim) {
-        pedacos.push({ inicio: fimDoBloqueio, fim: faixa.fim });
-      }
-      return pedacos;
-    });
-  }
-  const ordenadas = [...restantes].sort((primeira, segunda) => primeira.inicio - segunda.inicio);
-  const juntas: FaixaEfetiva[] = [];
-  for (const faixa of ordenadas) {
-    const anterior = juntas.at(-1);
-    if (anterior !== undefined && faixa.inicio <= anterior.fim) {
-      anterior.fim = Math.max(anterior.fim, faixa.fim);
-    } else {
-      juntas.push({ ...faixa });
-    }
-  }
-  return juntas;
-}
-
-/**
- * Faixas do dia "AAAA-MM-DD" no fuso da oficina, como instantes, menos os períodos bloqueados
- * (um bloqueio pode cortar o começo, o fim, o meio de uma faixa ou o dia todo), por ordem.
- */
-export function faixasEfetivasDoDia(
-  data: string,
-  fusoHorario: string,
-  semana: SemanaDeFuncionamento,
-  bloqueios: PeriodoBloqueado[],
-): FaixaEfetiva[] {
-  const diaSemana = dataEHorarioNoFusoDaOficina(instanteNoFusoDaOficina(data, '12:00', fusoHorario), fusoHorario).diaSemana;
-  const faixasDoDiaComoInstantes = faixasDoDia(semana, diaSemana).map((faixa) => ({
-    inicio: instanteNoFusoDaOficina(data, faixa.abertura, fusoHorario).getTime(),
-    fim: instanteNoFusoDaOficina(data, faixa.fechamento, fusoHorario).getTime(),
-  }));
-  return subtrairBloqueios(faixasDoDiaComoInstantes, bloqueios);
 }
 
 /** A faixa efetiva em que agora está (início incluído, fim excluído); undefined se em nenhuma. */

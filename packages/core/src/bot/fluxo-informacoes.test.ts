@@ -11,8 +11,8 @@ import {
   montarLinkDoMapa,
   TEXTO_SEM_INFORMACOES,
   type InformacoesDaOficina,
-  type PeriodoBloqueado,
 } from './fluxo-informacoes.ts';
+import type { PeriodoBloqueado } from '../agenda/faixas-efetivas.ts';
 import {
   ETAPA_MENU,
   IDS_DO_MENU,

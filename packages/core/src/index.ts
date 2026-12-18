@@ -192,14 +192,12 @@ export {
   estaAbertaAgora,
   ETAPA_INFORMACOES,
   faixaEfetivaAtual,
-  faixasEfetivasDoDia,
   montarInformacoesDaOficina,
   montarLinkDoMapa,
   TEXTO_SEM_INFORMACOES,
-  type FaixaEfetiva,
   type InformacoesDaOficina,
-  type PeriodoBloqueado,
 } from './bot/fluxo-informacoes.ts';
+export { faixasEfetivasDoDia, type FaixaEfetiva, type PeriodoBloqueado } from './agenda/faixas-efetivas.ts';
 export {
   colocarAvisoNoComeco,
   descreverProximaAbertura,

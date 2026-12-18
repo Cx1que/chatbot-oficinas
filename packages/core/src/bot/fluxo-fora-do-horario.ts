@@ -1,15 +1,9 @@
 import { LIMITES_DO_WHATSAPP, type ConteudoDaMensagem } from '@oficinabot/whatsapp';
 import { somarDias } from '../agenda/bloqueios.ts';
 import { dataEHorarioNoFusoDaOficina } from '../agenda/fuso-horario.ts';
+import { faixasEfetivasDoDia, type PeriodoBloqueado } from '../agenda/faixas-efetivas.ts';
 import type { SemanaDeFuncionamento } from '../agenda/horarios-funcionamento.ts';
-import {
-  estaAbertaAgora,
-  faixasEfetivasDoDia,
-  nomeCurtoDoDia,
-  semanaTemAlgumaFaixa,
-  type InformacoesDaOficina,
-  type PeriodoBloqueado,
-} from './fluxo-informacoes.ts';
+import { estaAbertaAgora, nomeCurtoDoDia, semanaTemAlgumaFaixa, type InformacoesDaOficina } from './fluxo-informacoes.ts';
 
 // Resposta fora do horário de funcionamento (issue #17): peças puras usadas por
 // responder-mensagem-do-bot.ts. Reaproveita as faixas efetivas da #15 (horário menos bloqueios).

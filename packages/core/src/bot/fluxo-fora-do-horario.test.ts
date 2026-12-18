@@ -12,7 +12,8 @@ import {
   montarAvisoForaDoHorario,
   textoPadraoForaDoHorario,
 } from './fluxo-fora-do-horario.ts';
-import { ETAPA_INFORMACOES, montarInformacoesDaOficina, type InformacoesDaOficina, type PeriodoBloqueado } from './fluxo-informacoes.ts';
+import type { PeriodoBloqueado } from '../agenda/faixas-efetivas.ts';
+import { ETAPA_INFORMACOES, montarInformacoesDaOficina, type InformacoesDaOficina } from './fluxo-informacoes.ts';
 import { TEXTO_DA_LISTA_DE_SERVICOS, type ServicoParaOBot } from './fluxo-precos.ts';
 import {
   ETAPA_MENU,
