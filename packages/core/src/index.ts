@@ -17,12 +17,15 @@ export {
   atualizarDadosDaOficina,
   buscarDadosDaOficina,
   CAPACIDADE_MAXIMA_DE_ATENDIMENTOS,
+  LIMITE_MAXIMO_DE_RESPOSTAS_DO_BOT,
+  LIMITE_MINIMO_DE_RESPOSTAS_DO_BOT,
   CAPACIDADE_MINIMA_DE_ATENDIMENTOS,
   FUSO_HORARIO_PADRAO,
   FUSOS_HORARIOS_DO_BRASIL,
   NICHOS_DE_OFICINA,
   TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO,
   validarCapacidadeDeAtendimentos,
+  validarLimiteDeRespostasDoBot,
   validarFusoHorario,
   validarMensagemPadrao,
   validarNichos,
@@ -122,6 +125,12 @@ export {
 } from './bot/responder-mensagem-do-bot.ts';
 export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot, type MensagemParaCarregarOBot } from './bot/dados-do-bot.ts';
 export { grupoSoTemEncerramentos, montarMensagemDoGrupo } from './bot/agrupar-mensagens.ts';
+export {
+  decidirRespostaDoBot,
+  TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE,
+  type DecisaoDoBot,
+  type LimiteDeRespostasDaConversa,
+} from './bot/limite-de-respostas.ts';
 export {
   buscarGrupoParaDecidir,
   marcarGrupoComoDecidido,

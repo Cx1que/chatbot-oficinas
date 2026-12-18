@@ -3,6 +3,8 @@ import {
   CAPACIDADE_MINIMA_DE_ATENDIMENTOS,
   FUSO_HORARIO_PADRAO,
   FUSOS_HORARIOS_DO_BRASIL,
+  LIMITE_MAXIMO_DE_RESPOSTAS_DO_BOT,
+  LIMITE_MINIMO_DE_RESPOSTAS_DO_BOT,
   NICHOS_DE_OFICINA,
   TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO,
 } from '@oficinabot/core';
@@ -19,6 +21,10 @@ const QUANDO_CADA_MENSAGEM_E_ENVIADA = {
 const SOBRE_O_AVISO_FORA_DO_HORARIO =
   'Se o bot avisa, fora do horário de funcionamento, que a oficina está fechada (padrão true). Ligado, o aviso (mensagemForaDoHorario ou o texto padrão) ' +
   'vai no começo da resposta, no máximo uma vez a cada 12h por conversa. Desligado (false), o bot responde fora do horário como no horário, sem aviso.';
+
+const SOBRE_O_LIMITE_DE_RESPOSTAS_DO_BOT =
+  `Quantas respostas o bot dá em uma conversa, de ${LIMITE_MINIMO_DE_RESPOSTAS_DO_BOT} a ${LIMITE_MAXIMO_DE_RESPOSTAS_DO_BOT} (padrão 30). A última avisa que alguém da oficina vai continuar o atendimento; ` +
+  'depois dela o bot não responde mais nessa conversa. A contagem zera quando a conversa recomeça (mais de 12h sem mensagem do cliente).';
 
 const SOBRE_AS_MENSAGENS_PADRAO =
   `As mensagens padrão (mensagemBoasVindas, mensagemForaDoHorario e mensagemAtendimentoHumano) são textos personalizados, até ${TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO} caracteres (emoji conta como um); ` +
@@ -66,6 +72,7 @@ export const ESQUEMA_DADOS_DA_OFICINA = {
       description: `${QUANDO_CADA_MENSAGEM_E_ENVIADA.mensagemAtendimentoHumano} null: texto padrão do sistema.`,
     },
     avisoForaDoHorarioAtivo: { type: 'boolean', description: SOBRE_O_AVISO_FORA_DO_HORARIO },
+    limiteRespostasBotPorConversa: { type: 'integer', description: SOBRE_O_LIMITE_DE_RESPOSTAS_DO_BOT },
   },
   examples: [
     {
@@ -81,6 +88,7 @@ export const ESQUEMA_DADOS_DA_OFICINA = {
       mensagemForaDoHorario: null,
       mensagemAtendimentoHumano: null,
       avisoForaDoHorarioAtivo: true,
+      limiteRespostasBotPorConversa: 30,
     },
   ],
 } as const;
@@ -89,7 +97,7 @@ export const ESQUEMA_ROTA_LER_OFICINA = {
   summary: 'Dados da oficina do usuário logado',
   description:
     'Dono e mecânico. A oficina vem do login, nunca da URL. Inclui o fuso horário (fusoHorario), em que o horário de funcionamento é lido, ' +
-    `se o bot está ativo (botAtivo), as mensagens padrão e se o aviso de fora do horário está ligado (avisoForaDoHorarioAtivo). ${SOBRE_AS_MENSAGENS_PADRAO} super_admin recebe 403.`,
+    `se o bot está ativo (botAtivo), as mensagens padrão, se o aviso de fora do horário está ligado (avisoForaDoHorarioAtivo) e o limite de respostas do bot por conversa (limiteRespostasBotPorConversa). ${SOBRE_AS_MENSAGENS_PADRAO} super_admin recebe 403.`,
   tags: TAG,
   security: EXIGE_LOGIN,
   response: {
@@ -101,7 +109,7 @@ export const ESQUEMA_ROTA_LER_OFICINA = {
 } as const;
 
 export const ESQUEMA_ROTA_ALTERAR_OFICINA = {
-  summary: 'Altera os dados da oficina: nome, nichos, endereço, pagamento, capacidade, fuso horário, mensagens padrão e aviso de fora do horário',
+  summary: 'Altera os dados da oficina: nome, nichos, endereço, pagamento, capacidade, fuso horário, mensagens padrão, aviso de fora do horário e limite de respostas do bot',
   description:
     'Só o dono. Campo ausente não muda; null apaga endereço ou formas de pagamento. Nome não pode ficar vazio. Nichos: 1 ou mais, sem repetição. ' +
     `capacidadeAtendimentosSimultaneos é quantos carros a oficina atende ao mesmo tempo, um inteiro de ${CAPACIDADE_MINIMA_DE_ATENDIMENTOS} a ${CAPACIDADE_MAXIMA_DE_ATENDIMENTOS} (null, texto ou fração respondem 400): ` +
@@ -110,6 +118,7 @@ export const ESQUEMA_ROTA_ALTERAR_OFICINA = {
     'Mudar o fuso não altera agendamentos e bloqueios já gravados, que são instantes. ' +
     `${SOBRE_AS_MENSAGENS_PADRAO} ` +
     `avisoForaDoHorarioAtivo: ${SOBRE_O_AVISO_FORA_DO_HORARIO} null ou texto (ex.: "false") respondem 400. ` +
+    `limiteRespostasBotPorConversa: ${SOBRE_O_LIMITE_DE_RESPOSTAS_DO_BOT} null, texto (ex.: "30") ou fração respondem 400. ` +
     'Para pausar ou reativar o bot, use o PATCH /oficina/bot: botAtivo aqui responde 400, para não pausar sem querer. ' +
     'Qualquer outro campo (ex.: oficinaId, ativa) responde 400.',
   tags: TAG,
@@ -160,13 +169,20 @@ export const ESQUEMA_ROTA_ALTERAR_OFICINA = {
         description: 'true liga e false desliga o aviso de fora do horário. Desligado, o bot responde fora do horário como no horário, sem aviso. Não pode ser null.',
         examples: [false],
       },
+      limiteRespostasBotPorConversa: {
+        type: 'integer',
+        minimum: LIMITE_MINIMO_DE_RESPOSTAS_DO_BOT,
+        maximum: LIMITE_MAXIMO_DE_RESPOSTAS_DO_BOT,
+        description: `Respostas do bot por conversa, de ${LIMITE_MINIMO_DE_RESPOSTAS_DO_BOT} a ${LIMITE_MAXIMO_DE_RESPOSTAS_DO_BOT}; a última avisa que alguém da oficina vai continuar. Não pode ser null.`,
+        examples: [40],
+      },
     },
   },
   response: {
     200: { ...ESQUEMA_DADOS_DA_OFICINA, description: 'Dados atualizados.' },
     400: RESPOSTAS_DE_ERRO.validacao(
       `Campo não permitido (inclusive botAtivo), corpo vazio, nome vazio, nichos inválidos, capacidade fora de ${CAPACIDADE_MINIMA_DE_ATENDIMENTOS} a ${CAPACIDADE_MAXIMA_DE_ATENDIMENTOS}, ` +
-        `fuso que não é do Brasil, mensagem padrão com mais de ${TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO} caracteres ou avisoForaDoHorarioAtivo que não é booleano.`,
+        `fuso que não é do Brasil, mensagem padrão com mais de ${TAMANHO_MAXIMO_DA_MENSAGEM_PADRAO} caracteres , avisoForaDoHorarioAtivo que não é booleano ou limiteRespostasBotPorConversa fora de ${LIMITE_MINIMO_DE_RESPOSTAS_DO_BOT} a ${LIMITE_MAXIMO_DE_RESPOSTAS_DO_BOT}.`,
     ),
     401: RESPOSTAS_DE_ERRO.naoAutenticado,
     403: RESPOSTAS_DE_ERRO.semPermissao,

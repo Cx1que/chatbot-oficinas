@@ -4,11 +4,11 @@ import {
   buscarDadosDaOficina,
   buscarGrupoParaDecidir,
   carregarDadosParaOBot,
+  decidirRespostaDoBot,
   gravarEtapaDaConversa,
   grupoSoTemEncerramentos,
   marcarGrupoComoDecidido,
   montarMensagemDoGrupo,
-  responderMensagemDoBot,
   travarDecisoesDaConversa,
   type MensagemParaOBot,
 } from '@oficinabot/core';
@@ -39,9 +39,10 @@ export const OPCOES_PADRAO_DO_JOB_DE_ENVIO = {
 /**
  * respondeu: enfileirou a resposta ao grupo. aguardando_a_mais_nova: uma pendente mais nova
  * responde por esta. ja_decidida: um grupo anterior (ou uma repetição) já decidiu. bot_pausado e
- * so_encerramentos ("ok", "obrigado", figurinha, reação): marcou o grupo sem responder.
+ * so_encerramentos ("ok", "obrigado", figurinha, reação) e limite_atingido (respostas do bot na conversa):
+ * marcou o grupo sem responder.
  */
-export type ResultadoDaDecisao = 'respondeu' | 'aguardando_a_mais_nova' | 'ja_decidida' | 'bot_pausado' | 'so_encerramentos';
+export type ResultadoDaDecisao = 'respondeu' | 'aguardando_a_mais_nova' | 'ja_decidida' | 'bot_pausado' | 'so_encerramentos' | 'limite_atingido';
 
 /** Decide a resposta agendada por uma mensagem recebida (o job da fila decisao-resposta). */
 export type DecidirResposta = (dadosDaDecisao: DadosJobDecisaoResposta) => Promise<ResultadoDaDecisao>;
@@ -100,7 +101,16 @@ export function criarDecidirResposta(opcoes: { pool: PoolDeConexoes; filaDeEnvio
       if (dadosParaOBot === null) {
         throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
       }
-      const respostaDoBot = responderMensagemDoBot({ mensagem: mensagemDoGrupo, conversa: dadosParaOBot.conversa, oficina: dadosParaOBot.oficina });
+      // Limite de respostas do bot na conversa: atingido, o grupo fica decidido sem resposta e sem mudar a etapa.
+      const decisaoDoBot = decidirRespostaDoBot(
+        { mensagem: mensagemDoGrupo, conversa: dadosParaOBot.conversa, oficina: dadosParaOBot.oficina },
+        dadosParaOBot.limiteDeRespostas,
+      );
+      if (!decisaoDoBot.responde) {
+        await marcarGrupoComoDecidido(conexao, oficinaId, idsDasMensagensDoGrupo);
+        return 'limite_atingido';
+      }
+      const respostaDoBot = decisaoDoBot.resposta;
 
       const dadosDoJob: DadosJobEnvioWhatsapp = {
         oficinaId,
@@ -111,7 +121,7 @@ export function criarDecidirResposta(opcoes: { pool: PoolDeConexoes; filaDeEnvio
       };
       await opcoes.filaDeEnvio.add('resposta', dadosDoJob, { jobId: gerarIdDoJobDeResposta(mensagemId) });
 
-      // Com o aviso de fora do horário na resposta (#17), grava quando ele foi dado, junto com a etapa.
+      // Com o aviso de fora do horário na resposta (#17), grava quando ele foi dado, junto com a etapa e a nova contagem de respostas.
       await gravarEtapaDaConversa(
         conexao,
         oficinaId,
@@ -119,6 +129,7 @@ export function criarDecidirResposta(opcoes: { pool: PoolDeConexoes; filaDeEnvio
         respostaDoBot.novaEtapa,
         respostaDoBot.novoContexto,
         respostaDoBot.avisoForaDoHorarioDado ? mensagemDoGrupo.recebidaEm : null,
+        decisaoDoBot.novaQuantidadeRespostasBot,
       );
       await marcarGrupoComoDecidido(conexao, oficinaId, idsDasMensagensDoGrupo);
       return 'respondeu';

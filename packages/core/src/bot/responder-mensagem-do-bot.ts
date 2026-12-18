@@ -218,12 +218,13 @@ function responderPeloFluxo(entrada: EntradaDoBot): RespostaDoFluxo {
     return mostrarMenu(boasVindasDaOficina(oficina), oficina);
   }
 
-  // Texto livre, figurinha, áudio, imagem ou id desconhecido.
-  // Ignorar "ok"/figurinhas e limitar respostas é da #18.
+  // Texto livre, figurinha, áudio, imagem ou id desconhecido. Grupos só de "ok", "obrigado",
+  // figurinha ou reação nem chegam aqui (#18, grupoSoTemEncerramentos); o limite fica em limite-de-respostas.ts.
   return mostrarMenu(TEXTO_NAO_ENTENDI, oficina);
 }
 
-function conversaRecomecou(mensagem: MensagemParaOBot, conversa: ConversaParaOBot): boolean {
+/** Mais de 12h desde a mensagem anterior do cliente (#97): etapa, contexto e contagem de respostas (#18) recomeçam. */
+export function conversaRecomecou(mensagem: MensagemParaOBot, conversa: ConversaParaOBot): boolean {
   if (conversa.mensagemAnteriorDoClienteEm === null) {
     return false;
   }

@@ -60,6 +60,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     assert.deepEqual(antes, {
       oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO },
       conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null },
+      limiteDeRespostas: { quantidadeRespostasBot: 0, limiteRespostasBotPorConversa: 30 },
     });
 
     await pool.query(
@@ -376,6 +377,50 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     it('com o oficinaId de outra oficina, não grava o aviso', async () => {
       assert.equal(await gravarEtapaDaConversa(pool, oficinaBId, conversaId, 'menu', {}, new Date('2026-12-31T23:00:00Z')), false);
       assert.deepEqual(await avisoGravadoEm(), new Date('2026-12-14T23:00:00Z'));
+    });
+  });
+
+  describe('limite de respostas do bot (#18)', () => {
+    let conversaId: string;
+
+    before(async () => {
+      const resultadoCliente = await pool.query<{ id: string }>(
+        `INSERT INTO cliente (oficina_id, telefone_whatsapp) VALUES ($1, '5511900000008') RETURNING id`,
+        [oficinaAId],
+      );
+      const resultadoConversa = await pool.query<{ id: string }>(
+        `INSERT INTO conversa (oficina_id, cliente_id) VALUES ($1, $2) RETURNING id`,
+        [oficinaAId, resultadoCliente.rows[0]!.id],
+      );
+      conversaId = resultadoConversa.rows[0]!.id;
+    });
+
+    async function limiteCarregado() {
+      return (await carregarDadosParaOBot(pool, oficinaAId, conversaId, MENSAGEM_SEM_MEDIDA))!.limiteDeRespostas;
+    }
+
+    it('conversa nova: 0 respostas e o limite padrão da oficina (30); traz o limite personalizado', async () => {
+      assert.deepEqual(await limiteCarregado(), { quantidadeRespostasBot: 0, limiteRespostasBotPorConversa: 30 });
+      await pool.query('UPDATE oficina SET limite_respostas_bot_por_conversa = 5 WHERE id = $1', [oficinaAId]);
+      try {
+        assert.equal((await limiteCarregado()).limiteRespostasBotPorConversa, 5);
+      } finally {
+        await pool.query('UPDATE oficina SET limite_respostas_bot_por_conversa = 30 WHERE id = $1', [oficinaAId]);
+      }
+    });
+
+    it('grava a nova contagem junto com a etapa; sem contagem (null), ela fica como está', async () => {
+      await gravarEtapaDaConversa(pool, oficinaAId, conversaId, 'menu', {}, null, 7);
+      assert.equal((await limiteCarregado()).quantidadeRespostasBot, 7);
+      await gravarEtapaDaConversa(pool, oficinaAId, conversaId, 'escolhendo_servico', {});
+      assert.equal((await limiteCarregado()).quantidadeRespostasBot, 7);
+      await gravarEtapaDaConversa(pool, oficinaAId, conversaId, 'menu', {}, null, 1);
+      assert.equal((await limiteCarregado()).quantidadeRespostasBot, 1);
+    });
+
+    it('com o oficinaId de outra oficina, não grava a contagem', async () => {
+      assert.equal(await gravarEtapaDaConversa(pool, oficinaBId, conversaId, 'menu', {}, null, 99), false);
+      assert.equal((await limiteCarregado()).quantidadeRespostasBot, 1);
     });
   });
 });

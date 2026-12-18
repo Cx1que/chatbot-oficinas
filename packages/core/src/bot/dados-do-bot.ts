@@ -7,6 +7,7 @@ import { listarServicos } from '../servicos/servicos.ts';
 import { DIAS_PARA_PROCURAR_A_PROXIMA_ABERTURA } from './fluxo-fora-do-horario.ts';
 import type { InformacoesDaOficina } from './fluxo-informacoes.ts';
 import { interpretarMedidaDoPneu, type PneusDaMedidaPedida } from './fluxo-pneus.ts';
+import type { LimiteDeRespostasDaConversa } from './limite-de-respostas.ts';
 import type { ContextoDaEtapa, ConversaParaOBot, MensagemParaOBot, OficinaParaOBot } from './responder-mensagem-do-bot.ts';
 
 // Carrega o que responderMensagemDoBot precisa e grava o novo estado da conversa.
@@ -15,6 +16,8 @@ import type { ContextoDaEtapa, ConversaParaOBot, MensagemParaOBot, OficinaParaOB
 export interface DadosParaOBot {
   oficina: OficinaParaOBot;
   conversa: ConversaParaOBot;
+  /** Contagem de respostas do bot na conversa e o limite da oficina (#18), para decidirRespostaDoBot. */
+  limiteDeRespostas: LimiteDeRespostasDaConversa;
 }
 
 interface LinhaOficinaDoBot {
@@ -26,12 +29,14 @@ interface LinhaOficinaDoBot {
   endereco: string | null;
   formas_pagamento: string | null;
   fuso_horario: string;
+  limite_respostas_bot_por_conversa: number;
 }
 
 interface LinhaConversaDoBot {
   etapa_atual: string | null;
   contexto_etapa: ContextoDaEtapa;
   aviso_fora_do_horario_em: Date | null;
+  quantidade_respostas_bot: number;
 }
 
 /**
@@ -65,13 +70,14 @@ export async function carregarDadosParaOBot(
             endereco,
             formas_pagamento,
             fuso_horario,
+            limite_respostas_bot_por_conversa,
             EXISTS (SELECT 1 FROM pneu_estoque WHERE oficina_id = $1) AS tem_pneus_cadastrados
        FROM oficina
       WHERE id = $1`,
     [oficinaId],
   );
   const resultadoConversa = await pool.query<LinhaConversaDoBot>(
-    `SELECT etapa_atual, contexto_etapa, aviso_fora_do_horario_em FROM conversa WHERE id = $2 AND oficina_id = $1`,
+    `SELECT etapa_atual, contexto_etapa, aviso_fora_do_horario_em, quantidade_respostas_bot FROM conversa WHERE id = $2 AND oficina_id = $1`,
     [oficinaId, conversaId],
   );
   const linhaOficina = resultadoOficina.rows[0];
@@ -107,6 +113,10 @@ export async function carregarDadosParaOBot(
       contextoEtapa: linhaConversa.contexto_etapa,
       mensagemAnteriorDoClienteEm,
       avisoForaDoHorarioEm: linhaConversa.aviso_fora_do_horario_em,
+    },
+    limiteDeRespostas: {
+      quantidadeRespostasBot: linhaConversa.quantidade_respostas_bot,
+      limiteRespostasBotPorConversa: linhaOficina.limite_respostas_bot_por_conversa,
     },
   };
 }
@@ -196,15 +206,18 @@ export async function gravarEtapaDaConversa(
   novaEtapa: string,
   novoContexto: ContextoDaEtapa,
   avisoForaDoHorarioDadoEm: Date | null = null,
+  novaQuantidadeRespostasBot: number | null = null,
 ): Promise<boolean> {
   // GREATEST ignora o null: sem aviso agora, o valor gravado continua o mesmo.
+  // A contagem de respostas do bot (#18) muda no mesmo UPDATE; null a mantém.
   const resultado = await executor.query(
     `UPDATE conversa
         SET etapa_atual = $3,
             contexto_etapa = $4,
-            aviso_fora_do_horario_em = GREATEST(aviso_fora_do_horario_em, $5::timestamptz)
+            aviso_fora_do_horario_em = GREATEST(aviso_fora_do_horario_em, $5::timestamptz),
+            quantidade_respostas_bot = COALESCE($6::integer, quantidade_respostas_bot)
       WHERE id = $2 AND oficina_id = $1`,
-    [oficinaId, conversaId, novaEtapa, JSON.stringify(novoContexto), avisoForaDoHorarioDadoEm],
+    [oficinaId, conversaId, novaEtapa, JSON.stringify(novoContexto), avisoForaDoHorarioDadoEm, novaQuantidadeRespostasBot],
   );
   return resultado.rowCount === 1;
 }

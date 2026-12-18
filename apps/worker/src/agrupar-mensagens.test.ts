@@ -5,7 +5,14 @@ import { setTimeout as esperar } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { criarPoolDeConexoes, type PoolDeConexoes } from '@oficinabot/banco';
-import { alterarBotAtivo, mensagemDeBoasVindasPadrao, TEXTO_DA_LISTA_DE_SERVICOS } from '@oficinabot/core';
+import {
+  alterarBotAtivo,
+  atualizarDadosDaOficina,
+  INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS,
+  mensagemDeBoasVindasPadrao,
+  TEXTO_DA_LISTA_DE_SERVICOS,
+  TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE,
+} from '@oficinabot/core';
 import type { ConteudoDaMensagem, DadosJobDecisaoResposta, DadosJobEnvioWhatsapp } from '@oficinabot/whatsapp';
 import { criarAgendarDecisao, montarDadosDoJobDeDecisao, type AgendarDecisao } from './agendar-decisao.ts';
 import { processarWebhookWhatsapp } from './processar-webhook-whatsapp.ts';
@@ -338,6 +345,100 @@ describe('mensagens picadas: uma resposta pelo grupo (#18)', { skip: variaveisFa
       await esperarAsDecisoes();
 
       assert.equal(corpo(await respostaUnicaDoGrupo(ids)), TEXTO_DA_LISTA_DE_SERVICOS);
+    });
+  });
+
+  describe('limite de respostas do bot por conversa', () => {
+    /** Manda uma mensagem, espera a decisão e devolve a conversa. */
+    async function mandarEDecidir(telefone: string, conteudo: ConteudoDoCliente, phoneNumberId = phoneNumberIdA): Promise<string> {
+      const ids = await mandar(telefone, [conteudo], phoneNumberId);
+      await esperarAsDecisoes();
+      const [mensagem] = await lerMensagens(ids);
+      assert.ok(mensagem!.resposta_decidida_em, 'a mensagem fica decidida, com ou sem resposta');
+      return mensagem!.conversa_id;
+    }
+
+    async function lerConversa(conversaId: string) {
+      const resultado = await pool.query<{ etapa_atual: string | null; quantidade_respostas_bot: number }>(
+        'SELECT etapa_atual, quantidade_respostas_bot FROM conversa WHERE id = $1',
+        [conversaId],
+      );
+      return resultado.rows[0]!;
+    }
+
+    async function gravarQuantidade(conversaId: string, quantidade: number): Promise<void> {
+      await pool.query('UPDATE conversa SET quantidade_respostas_bot = $2 WHERE id = $1', [conversaId, quantidade]);
+    }
+
+    async function corposEnviados(conversaId: string): Promise<string[]> {
+      const jobs = await jobsDeEnvioDaConversa(conversaId);
+      return jobs.sort((primeiro, segundo) => primeiro.timestamp - segundo.timestamp).map((job) => corpo(job.data.conteudo));
+    }
+
+    it('limite 30: com 28 responde normal; com 29 manda o encaminhamento; com 30 fica em silêncio; a contagem só sobe quando responde', async () => {
+      const telefone = '5511955550021';
+      const conversaId = await mandarEDecidir(telefone, { texto: 'oi' });
+      assert.equal((await lerConversa(conversaId)).quantidade_respostas_bot, 1, 'a primeira resposta conta');
+
+      await gravarQuantidade(conversaId, 28);
+      await mandarEDecidir(telefone, { texto: 'quanto custa?' });
+      assert.deepEqual(await lerConversa(conversaId), { etapa_atual: 'escolhendo_servico', quantidade_respostas_bot: 29 });
+
+      await mandarEDecidir(telefone, { texto: 'oi' });
+      assert.deepEqual(await lerConversa(conversaId), { etapa_atual: 'escolhendo_servico', quantidade_respostas_bot: 30 }, 'o encaminhamento não muda a etapa');
+
+      await mandarEDecidir(telefone, { texto: 'oi?' });
+      await mandarEDecidir(telefone, { idDaOpcao: 'menu:precos', titulo: 'Preços e serviços' });
+      assert.deepEqual(await lerConversa(conversaId), { etapa_atual: 'escolhendo_servico', quantidade_respostas_bot: 30 });
+
+      const enviados = await corposEnviados(conversaId);
+      assert.deepEqual(enviados.slice(1), [TEXTO_DA_LISTA_DE_SERVICOS, TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE], 'depois do limite, nenhum envio');
+      const encaminhamento = (await jobsDeEnvioDaConversa(conversaId)).find((job) => corpo(job.data.conteudo) === TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE)!;
+      assert.deepEqual(encaminhamento.data.conteudo, { tipo: 'texto', texto: TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE }, 'texto simples');
+    });
+
+    it('encerramento não conta no limite', async () => {
+      const telefone = '5511955550022';
+      const conversaId = await mandarEDecidir(telefone, { texto: 'oi' });
+      await gravarQuantidade(conversaId, 28);
+      await mandarEDecidir(telefone, { texto: 'obrigado!' });
+      assert.equal((await lerConversa(conversaId)).quantidade_respostas_bot, 28);
+      assert.equal((await jobsDeEnvioDaConversa(conversaId)).length, 1);
+    });
+
+    it('conversa recomeçada depois de 12h: a contagem zera e o bot responde (o recomeço conta 1)', async () => {
+      const telefone = '5511955550023';
+      const conversaId = await mandarEDecidir(telefone, { texto: 'oi' });
+      await gravarQuantidade(conversaId, 30);
+      await mandarEDecidir(telefone, { texto: 'quanto custa?' });
+      assert.equal((await jobsDeEnvioDaConversa(conversaId)).length, 1, 'no limite, sem resposta');
+
+      proximoTimestamp += INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS * 60 * 60 + 60;
+      await mandarEDecidir(telefone, { texto: 'quanto custa?' });
+      assert.deepEqual(await lerConversa(conversaId), { etapa_atual: 'escolhendo_servico', quantidade_respostas_bot: 1 });
+      assert.deepEqual((await corposEnviados(conversaId)).at(-1), TEXTO_DA_LISTA_DE_SERVICOS);
+    });
+
+    it('limite personalizado (5) na oficina B: 4 respostas, o encaminhamento e silêncio; a A, com o padrão, não é afetada', async () => {
+      await atualizarDadosDaOficina(pool, oficinaBId, { limiteRespostasBotPorConversa: 5 });
+      const telefone = '5511955550024';
+      let conversaBId = '';
+      for (let numeroDaMensagem = 1; numeroDaMensagem <= 6; numeroDaMensagem += 1) {
+        conversaBId = await mandarEDecidir(telefone, { texto: `oi ${numeroDaMensagem}` }, phoneNumberIdB);
+      }
+      const enviadosNaB = await corposEnviados(conversaBId);
+      assert.equal(enviadosNaB.length, 5);
+      assert.equal(enviadosNaB.at(-1), TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE);
+      assert.ok(enviadosNaB.slice(0, 4).every((corpoEnviado) => corpoEnviado !== TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE));
+      assert.equal((await lerConversa(conversaBId)).quantidade_respostas_bot, 5);
+
+      // Mesmo telefone na oficina A, com 5 respostas já dadas: o limite da A (30) vale, não o da B.
+      const conversaAId = await mandarEDecidir(telefone, { texto: 'oi' });
+      assert.notEqual(conversaAId, conversaBId);
+      await gravarQuantidade(conversaAId, 5);
+      await mandarEDecidir(telefone, { texto: 'quanto custa?' });
+      assert.deepEqual(await lerConversa(conversaAId), { etapa_atual: 'escolhendo_servico', quantidade_respostas_bot: 6 });
+      assert.equal((await lerConversa(conversaBId)).quantidade_respostas_bot, 5);
     });
   });
 
