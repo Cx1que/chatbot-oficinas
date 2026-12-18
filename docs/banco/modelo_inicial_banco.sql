@@ -42,6 +42,9 @@ CREATE TABLE oficina (
     mensagem_fora_do_horario        TEXT,
     mensagem_atendimento_humano     TEXT,
     aviso_fora_do_horario_ativo     BOOLEAN NOT NULL DEFAULT TRUE, -- false: sem aviso de fechado (#17)
+    -- Respostas do bot por conversa; a última encaminha para a oficina (#18)
+    limite_respostas_bot_por_conversa INTEGER NOT NULL DEFAULT 30
+                                    CHECK (limite_respostas_bot_por_conversa BETWEEN 5 AND 100),
     -- Dados da conexão com a Cloud API
     whatsapp_numero_exibicao        TEXT,
     whatsapp_phone_number_id        TEXT UNIQUE,
@@ -207,7 +210,7 @@ CREATE TABLE conversa (
     contexto_etapa              JSONB NOT NULL DEFAULT '{}'::jsonb, -- dados parciais do fluxo
     atendida_por_humano         BOOLEAN NOT NULL DEFAULT FALSE,
     usuario_responsavel_id      UUID REFERENCES usuario(id),
-    quantidade_respostas_bot    INTEGER NOT NULL DEFAULT 0,
+    quantidade_respostas_bot    INTEGER NOT NULL DEFAULT 0, -- respostas enfileiradas; zera no recomeço (#18)
     janela_atendimento_expira_em TIMESTAMPTZ,    -- última msg do cliente + 24h
     ultima_mensagem_em          TIMESTAMPTZ,
     aviso_fora_do_horario_em    TIMESTAMPTZ,     -- último aviso de fechado (#17); repete depois de 12h

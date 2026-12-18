@@ -29,7 +29,7 @@ Cada item corresponde a uma issue no GitHub (número entre parênteses). **MVP**
 - [x] Informações da oficina (#15)
 - [ ] Passar a conversa para o humano, com o bot pausado (#16)
 - [x] Resposta fora do horário de funcionamento (#17)
-- [ ] Debounce e controle de mensagens (#18)
+- [x] Debounce e controle de mensagens (#18)
 
 ### Painel do dono da oficina
 
