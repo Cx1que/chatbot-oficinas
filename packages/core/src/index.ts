@@ -134,6 +134,12 @@ export {
   type OrigemDoAgendamento,
 } from './agenda/agendamentos.ts';
 export {
+  confirmarAgendamentoDoBot,
+  type ConfirmacaoDoAgendamentoPeloBot,
+  type ResultadoDaConfirmacaoDoAgendamento,
+  type SituacaoDaConfirmacao,
+} from './agenda/agendamento-pelo-bot.ts';
+export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,
   type VeiculoDoCliente,
