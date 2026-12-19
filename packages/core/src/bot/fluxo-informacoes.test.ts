@@ -279,6 +279,7 @@ describe('bot: informações da oficina (#15)', () => {
         temPneusCadastrados: false,
         servicosAtivos: [],
         pneusDaMedidaPedida: null,
+        agendamento: null,
         informacoes: informacoesDaOficina,
       };
     }

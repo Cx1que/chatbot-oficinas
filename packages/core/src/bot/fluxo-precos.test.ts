@@ -10,11 +10,11 @@ import {
   TEXTO_SERVICO_INDISPONIVEL,
   type ServicoParaOBot,
 } from './fluxo-precos.ts';
+import { ETAPA_AGENDANDO_DIA, textoEscolhaODia } from './fluxo-agendamento.ts';
 import {
   ETAPA_MENU,
   IDS_DO_MENU,
   responderMensagemDoBot,
-  TEXTO_DA_OPCAO_EM_CONSTRUCAO,
   TEXTO_DO_MENU_SEM_BOAS_VINDAS,
   type ConversaParaOBot,
   type OficinaParaOBot,
@@ -48,7 +48,7 @@ function gerarServicos(quantidade: number): ServicoParaOBot[] {
 }
 
 function oficinaCom(servicosAtivos: ServicoParaOBot[]): OficinaParaOBot {
-  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos, pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
+  return { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos, pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO, agendamento: null };
 }
 
 function clicar(idDaOpcaoEscolhida: string, servicosAtivos: ServicoParaOBot[], conversa = CONVERSA_NO_MENU): RespostaDoBot {
@@ -302,11 +302,23 @@ describe('bot: preços e serviços (#11)', () => {
       assert.deepEqual(resposta.novoContexto, {});
     });
 
-    it('agendar:servico:<uuid>: por enquanto o texto de construção com o menu', () => {
-      const resposta = clicar(`agendar:servico:${idDoServico(1)}`, gerarServicos(3), { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null });
-      assert.equal(exigirLista(resposta.conteudo).corpo, TEXTO_DA_OPCAO_EM_CONSTRUCAO);
-      assert.deepEqual(idsDasLinhas(resposta), IDS_DO_MENU_SEM_PNEUS);
-      assert.equal(resposta.novaEtapa, ETAPA_MENU);
+    it('agendar:servico:<uuid> ("Agendar" no detalhe): abre a escolha do dia do agendamento (#13)', () => {
+      const inicio = new Date('2026-12-15T11:00:00.000Z');
+      const resposta = responderMensagemDoBot({
+        mensagem: { tipo: 'interactive', conteudoTexto: 'Agendar', idDaOpcaoEscolhida: `agendar:servico:${idDoServico(1)}`, recebidaEm: RECEBIDA_EM },
+        conversa: { etapaAtual: ETAPA_DETALHE_DO_SERVICO, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null },
+        oficina: {
+          ...oficinaCom(gerarServicos(3)),
+          agendamento: {
+            servicoId: idDoServico(1),
+            dias: [{ data: '2026-12-15', diaSemana: 2, horarios: [{ horario: '08:00', inicio, fim: new Date(inicio.getTime() + 30 * 60 * 1000) }] }],
+            confirmacao: null,
+          },
+        },
+      });
+      assert.equal(exigirLista(resposta.conteudo).corpo, textoEscolhaODia('Serviço 01'));
+      assert.deepEqual(idsDasLinhas(resposta), [`agendar:dia:${idDoServico(1)}:2026-12-15`]);
+      assert.equal(resposta.novaEtapa, ETAPA_AGENDANDO_DIA);
     });
   });
 });

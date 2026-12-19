@@ -53,6 +53,11 @@ export interface DadosDoNovoAgendamento {
   /** Texto livre do cliente; vazio vira null. */
   descricaoProblema?: string | null;
   veiculoId?: string | null;
+  /**
+   * Agendamento pelo bot (#13): a mensagem do clique em "Confirmar" (mensagem.id da oficina),
+   * gravada em agendamento.mensagem_confirmacao_id (UNIQUE): a mesma mensagem nunca cria dois.
+   */
+  mensagemConfirmacaoId?: string | null;
   /** Para testes; padrão: o instante atual. */
   agora?: Date;
 }
@@ -198,10 +203,10 @@ export async function criarAgendamento(
       throw new ErroDeConflito(MENSAGEM_HORARIO_INDISPONIVEL);
     }
     const resultado = await conexao.query<LinhaAgendamento>(
-      `INSERT INTO agendamento (oficina_id, cliente_id, veiculo_id, servico_id, inicio, fim, status, origem, descricao_problema)
-       VALUES ($1, $2, $3, $4, $5, $6, 'agendado', $7, $8)
+      `INSERT INTO agendamento (oficina_id, cliente_id, veiculo_id, servico_id, inicio, fim, status, origem, descricao_problema, mensagem_confirmacao_id)
+       VALUES ($1, $2, $3, $4, $5, $6, 'agendado', $7, $8, $9)
        RETURNING id, cliente_id, veiculo_id, servico_id, inicio, fim, status, origem, descricao_problema, criado_em`,
-      [oficinaId, dados.clienteId, veiculoId, dados.servicoId, inicio, fim, dados.origem, descricaoProblema],
+      [oficinaId, dados.clienteId, veiculoId, dados.servicoId, inicio, fim, dados.origem, descricaoProblema, dados.mensagemConfirmacaoId ?? null],
     );
     return paraAgendamentoCriado(resultado.rows[0]!);
   });

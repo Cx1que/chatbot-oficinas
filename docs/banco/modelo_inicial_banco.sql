@@ -233,6 +233,11 @@ CREATE TABLE mensagem (
     criado_em               TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Acrescentado na issue #13 (migração agendamento-mensagem-confirmacao): a mensagem do clique em
+-- "Confirmar" que criou o agendamento pelo bot. UNIQUE: a repetição do job não grava outro.
+-- Depois de mensagem porque a referencia; null nos agendamentos do painel.
+ALTER TABLE agendamento ADD COLUMN mensagem_confirmacao_id UUID UNIQUE REFERENCES mensagem(id) ON DELETE SET NULL;
+
 -- ---------------------------------------------------------------------
 -- Índices principais
 -- ---------------------------------------------------------------------

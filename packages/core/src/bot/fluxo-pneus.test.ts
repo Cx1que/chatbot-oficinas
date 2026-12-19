@@ -52,6 +52,7 @@ function oficinaComPneus(texto: string | null, pneusDaMedida: PneuParaOBot[], se
     temPneusCadastrados: true,
     servicosAtivos,
     pneusDaMedidaPedida: medida === null ? null : { medida, pneus: pneusDaMedida },
+    agendamento: null,
     informacoes: INFORMACOES_SEM_CADASTRO,
   };
 }
@@ -64,6 +65,7 @@ const OFICINA_SEM_PNEUS: OficinaParaOBot = {
   temPneusCadastrados: false,
   servicosAtivos: [],
   pneusDaMedidaPedida: null,
+  agendamento: null,
   informacoes: INFORMACOES_SEM_CADASTRO,
 };
 

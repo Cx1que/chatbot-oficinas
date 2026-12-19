@@ -134,6 +134,12 @@ export {
   type OrigemDoAgendamento,
 } from './agenda/agendamentos.ts';
 export {
+  confirmarAgendamentoDoBot,
+  type ConfirmacaoDoAgendamentoPeloBot,
+  type ResultadoDaConfirmacaoDoAgendamento,
+  type SituacaoDaConfirmacao,
+} from './agenda/agendamento-pelo-bot.ts';
+export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,
   type VeiculoDoCliente,
@@ -160,6 +166,7 @@ export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot, type 
 export { grupoSoTemEncerramentos, montarMensagemDoGrupo } from './bot/agrupar-mensagens.ts';
 export {
   decidirRespostaDoBot,
+  limitePermiteRespostaDoFluxo,
   TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE,
   type DecisaoDoBot,
   type LimiteDeRespostasDaConversa,
@@ -243,3 +250,30 @@ export {
   textoPadraoForaDoHorario,
   type ProximaAbertura,
 } from './bot/fluxo-fora-do-horario.ts';
+export {
+  diaNaFrase,
+  DIAS_OFERECIDOS_PARA_AGENDAR,
+  ETAPA_AGENDADO,
+  ETAPA_AGENDANDO_CONFIRMACAO,
+  ETAPA_AGENDANDO_DIA,
+  ETAPA_AGENDANDO_HORARIO,
+  ETAPA_AGENDANDO_SERVICO,
+  idDaConfirmacaoDoAgendamento,
+  idDoDiaParaAgendar,
+  idDoHorarioParaAgendar,
+  interpretarIdDeAgendamento,
+  PREFIXO_DA_CONFIRMACAO_DO_AGENDAMENTO,
+  PREFIXO_DA_PAGINA_DE_SERVICOS_PARA_AGENDAR,
+  PREFIXO_DO_AGENDAMENTO,
+  PREFIXO_DO_DIA_PARA_AGENDAR,
+  PREFIXO_DO_HORARIO_PARA_AGENDAR,
+  rotuloDoDia,
+  servicoDaOpcaoDeAgendamento,
+  TEXTO_DIA_LOTOU,
+  TEXTO_ESCOLHA_O_SERVICO_PARA_AGENDAR,
+  TEXTO_HORARIO_PREENCHIDO,
+  textoEscolhaODia,
+  textoNenhumDiaLivre,
+  type AgendamentoParaOBot,
+  type OpcaoDeAgendamento,
+} from './bot/fluxo-agendamento.ts';

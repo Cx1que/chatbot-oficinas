@@ -244,6 +244,7 @@ describe('fora do horário (#17)', () => {
         temPneusCadastrados: false,
         servicosAtivos: [SERVICO],
         pneusDaMedidaPedida: null,
+        agendamento: null,
         informacoes: informacoes(),
         ...alteracoes,
       };

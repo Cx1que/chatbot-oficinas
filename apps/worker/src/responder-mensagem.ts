@@ -4,12 +4,16 @@ import {
   buscarDadosDaOficina,
   buscarGrupoParaDecidir,
   carregarDadosParaOBot,
+  confirmarAgendamentoDoBot,
   decidirRespostaDoBot,
   gravarEtapaDaConversa,
   grupoSoTemEncerramentos,
+  interpretarIdDeAgendamento,
+  limitePermiteRespostaDoFluxo,
   marcarGrupoComoDecidido,
   montarMensagemDoGrupo,
   travarDecisoesDaConversa,
+  type MensagemParaCarregarOBot,
   type MensagemParaOBot,
 } from '@oficinabot/core';
 import {
@@ -56,6 +60,12 @@ export type DecidirResposta = (dadosDaDecisao: DadosJobDecisaoResposta) => Promi
  * Se o processo cair depois de enfileirar e antes do COMMIT, nada fica gravado: a repetição do
  * job monta o mesmo grupo e decide de novo, e o jobId determinístico descarta o segundo envio.
  * A mensagem só fica decidida com a resposta já enfileirada (ou decidido não responder).
+ *
+ * "Confirmar" do agendamento (#13): o agendamento é gravado ANTES do bot, na transação própria de
+ * confirmarAgendamentoDoBot (fora desta), ligado à mensagem do clique (mensagem_confirmacao_id
+ * UNIQUE), e o resultado vai para o bot como dado. A repetição do job acha o agendamento por essa
+ * mensagem e chega à mesma resposta, sem gravar outro. Só grava se o limite de respostas deixa
+ * o fluxo responder: o cliente sempre fica sabendo do agendamento feito.
  */
 export function criarDecidirResposta(opcoes: { pool: PoolDeConexoes; filaDeEnvio: Queue<DadosJobEnvioWhatsapp> }): DecidirResposta {
   return async (dadosDaDecisao) => {
@@ -91,15 +101,34 @@ export function criarDecidirResposta(opcoes: { pool: PoolDeConexoes; filaDeEnvio
         return 'so_encerramentos';
       }
       const mensagemDoGrupo = montarMensagemDoGrupo(mensagensDoGrupo);
-      const dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, {
+      const mensagemParaCarregar: MensagemParaCarregarOBot = {
         conteudoTexto: mensagemDoGrupo.conteudoTexto,
         idDaOpcaoEscolhida: mensagemDoGrupo.idDaOpcaoEscolhida,
         recebidaEm: mensagemDoGrupo.recebidaEm,
         idsDasMensagensDoGrupo,
         grupoComecouEm: grupo.mensagens[0]!.recebidaEm,
-      });
+      };
+      let dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, mensagemParaCarregar);
       if (dadosParaOBot === null) {
         throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
+      }
+      // "Confirmar" do agendamento (#13): grava antes do bot e recarrega com o resultado (e a agenda já com ele).
+      const opcaoDeAgendamento = mensagemDoGrupo.idDaOpcaoEscolhida === null ? null : interpretarIdDeAgendamento(mensagemDoGrupo.idDaOpcaoEscolhida);
+      if (
+        opcaoDeAgendamento?.tipo === 'confirmar' &&
+        limitePermiteRespostaDoFluxo(mensagemDoGrupo, dadosParaOBot.conversa, dadosParaOBot.limiteDeRespostas)
+      ) {
+        const confirmacaoDoAgendamento = await confirmarAgendamentoDoBot(opcoes.pool, oficinaId, {
+          conversaId,
+          mensagemId,
+          servicoId: opcaoDeAgendamento.servicoId,
+          inicio: opcaoDeAgendamento.inicio,
+          agora: new Date(),
+        });
+        dadosParaOBot = await carregarDadosParaOBot(opcoes.pool, oficinaId, conversaId, { ...mensagemParaCarregar, confirmacaoDoAgendamento });
+        if (dadosParaOBot === null) {
+          throw new Error(`Conversa ${conversaId} não encontrada na oficina ${oficinaId}`);
+        }
       }
       // Limite de respostas do bot na conversa: atingido, o grupo fica decidido sem resposta e sem mudar a etapa.
       const decisaoDoBot = decidirRespostaDoBot(

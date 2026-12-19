@@ -13,7 +13,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 | MVP | `pneu_estoque` | largura, perfil, aro (colunas separadas para busca exata), marca, preco_centavos (por unidade), quantidade, atualizado_em. Mesma medida e marca uma vez por oficina (marca sem diferenciar maiúsculas; sem marca conta como uma marca). |
 | MVP | `cliente` | Só o necessário (LGPD): telefone_whatsapp, nome, anonimizado_em. Único por oficina + telefone. |
 | MVP | `veiculo` | cliente_id, modelo, ano, placa (opcional). |
-| MVP | `agendamento` | O card: cliente, veículo, serviço, inicio, fim, status, origem (bot/painel), descricao_problema. |
+| MVP | `agendamento` | O card: cliente, veículo, serviço, inicio, fim, status, origem (bot/painel), descricao_problema, mensagem_confirmacao_id (a mensagem do "Confirmar" que criou o agendamento pelo bot; UNIQUE; null no painel, #13). |
 | MVP | `anexo_agendamento` | Fotos/arquivos do cliente ligados ao card: arquivo_url, tipo_conteudo. |
 | MVP | `conversa` | Estado do atendimento: etapa_atual, contexto_etapa (JSONB), atendida_por_humano, quantidade_respostas_bot (respostas do bot enfileiradas na conversa; zera quando a conversa recomeça depois de 12h, #18), expiração da janela de 24h, aviso_fora_do_horario_em (quando o bot avisou que a oficina estava fechada; o aviso só se repete mais de 12h depois, #17). |
 | MVP | `mensagem` | Histórico: whatsapp_message_id (UNIQUE, idempotência), direção, autor, tipo, texto/transcrição, mídia, categoria_cobranca, status_entrega. |
@@ -24,6 +24,7 @@ Script completo, com enums, restrições e índices: [`banco/modelo_inicial_banc
 - **oficina_id em todas as tabelas de negócio:** isola os dados de cada oficina; vem sempre do token, nunca da URL.
 - **Dinheiro em centavos (INTEGER):** evita erro de arredondamento com float.
 - **whatsapp_message_id UNIQUE:** webhook repetido pela Meta não gera resposta (nem cobrança) duplicada.
+- **agendamento.mensagem_confirmacao_id UNIQUE** (#13): o bot grava o agendamento antes de responder; se o job cair e repetir, acha o agendamento por essa mensagem em vez de criar outro. `ON DELETE SET NULL`: apagar mensagens (LGPD) não apaga nem trava o agendamento.
 - **categoria_cobranca em cada mensagem enviada:** permite calcular o custo por oficina.
 - **cliente.anonimizado_em:** atende pedidos de exclusão sem quebrar o histórico.
 - **oficina.nichos (`nicho_oficina[]`):** a oficina pode atuar em mecânica e borracharia ao mesmo tempo. Substituiu a coluna `nicho` (um valor só) na migração `oficina-nichos`, que converteu cada oficina para `ARRAY[nicho]`. `CHECK (cardinality(nichos) >= 1)`. O driver `pg` não converte arrays de enum: as consultas leem `nichos::text[]`.
