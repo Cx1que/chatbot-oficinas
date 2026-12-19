@@ -58,7 +58,7 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
   it('carrega a oficina e a conversa nova (sem etapa); temPneusCadastrados vira true com um pneu de quantidade 0', async () => {
     const antes = await carregarDadosParaOBot(pool, oficinaAId, conversaAId, MENSAGEM_SEM_MEDIDA);
     assert.deepEqual(antes, {
-      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO },
+      oficina: { nome: `Bot A ${sufixoUnico}`, mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO, agendamento: null },
       conversa: { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null },
       limiteDeRespostas: { quantidadeRespostasBot: 0, limiteRespostasBotPorConversa: 30 },
     });
@@ -421,6 +421,88 @@ describe('dados do bot (#10)', { skip: !process.env.DATABASE_URL && 'DATABASE_UR
     it('com o oficinaId de outra oficina, não grava a contagem', async () => {
       assert.equal(await gravarEtapaDaConversa(pool, oficinaBId, conversaId, 'menu', {}, null, 99), false);
       assert.equal((await limiteCarregado()).quantidadeRespostasBot, 1);
+    });
+  });
+
+  describe('agenda do serviço escolhido para agendar (#13)', () => {
+    let oficinaCId: string;
+    let conversaCId: string;
+    let servicoAtivoId: string;
+    let servicoInativoId: string;
+    let servicoDaOficinaBId: string;
+    const AGORA = new Date('2026-12-21T13:00:00.000Z'); // segunda, 10:00 em São Paulo
+    const confirmacao = { situacao: 'indisponivel' as const };
+
+    function clique(idDaOpcaoEscolhida: string | null, confirmacaoDoAgendamento?: typeof confirmacao) {
+      return { conteudoTexto: 'Opção', idDaOpcaoEscolhida, recebidaEm: AGORA, idsDasMensagensDoGrupo: [randomUUID()], grupoComecouEm: AGORA, confirmacaoDoAgendamento };
+    }
+
+    before(async () => {
+      oficinaCId = (
+        await pool.query<{ id: string }>(
+          `INSERT INTO oficina (nome, nichos, fuso_horario) VALUES ($1, '{mecanica}', 'America/Sao_Paulo') RETURNING id`,
+          [`Bot C ${sufixoUnico}`],
+        )
+      ).rows[0]!.id;
+      await pool.query(
+        `INSERT INTO horario_funcionamento (oficina_id, dia_semana, hora_abertura, hora_fechamento)
+         SELECT $1, dia, '08:00', '18:00' FROM generate_series(0, 6) AS dia`,
+        [oficinaCId],
+      );
+      const inserirServico = async (oficinaId: string, ativo: boolean) =>
+        (
+          await pool.query<{ id: string }>(
+            `INSERT INTO servico (oficina_id, nome, tipo_preco, preco_centavos, duracao_estimada_minutos, ativo) VALUES ($1, $2, 'fixo', 8000, 60, $3) RETURNING id`,
+            [oficinaId, `Alinhamento ${randomUUID()}`, ativo],
+          )
+        ).rows[0]!.id;
+      servicoAtivoId = await inserirServico(oficinaCId, true);
+      servicoInativoId = await inserirServico(oficinaCId, false);
+      servicoDaOficinaBId = await inserirServico(oficinaBId, true);
+      const clienteId = (
+        await pool.query<{ id: string }>(`INSERT INTO cliente (oficina_id, telefone_whatsapp) VALUES ($1, '5511900000009') RETURNING id`, [oficinaCId])
+      ).rows[0]!.id;
+      conversaCId = (await pool.query<{ id: string }>(`INSERT INTO conversa (oficina_id, cliente_id) VALUES ($1, $2) RETURNING id`, [oficinaCId, clienteId])).rows[0]!.id;
+    });
+
+    after(async () => {
+      for (const tabela of ['horario_funcionamento', 'servico', 'conversa', 'cliente']) {
+        await pool.query(`DELETE FROM ${tabela} WHERE oficina_id = $1`, [oficinaCId]);
+      }
+      await pool.query('DELETE FROM oficina WHERE id = $1', [oficinaCId]);
+    });
+
+    it('sem id de agendamento (texto, outro clique, ou só a lista de serviços): não carrega a agenda', async () => {
+      for (const idDaOpcao of [null, 'menu:agendar', 'menu:precos', `servico:${servicoAtivoId}`, 'agendar:servicos:pagina:2', 'agendar:servico:nao-e-uuid']) {
+        assert.equal((await carregarDadosParaOBot(pool, oficinaCId, conversaCId, clique(idDaOpcao)))?.oficina.agendamento, null, String(idDaOpcao));
+      }
+    });
+
+    it('agendar:servico / dia / horario / confirmar: os 14 dias de hoje em diante (no fuso), com os horários livres e o resultado da gravação', async () => {
+      const inicio = '2026-12-22T11:00:00.000Z';
+      for (const idDaOpcao of [
+        `agendar:servico:${servicoAtivoId}`,
+        `agendar:dia:${servicoAtivoId}:2026-12-22`,
+        `agendar:horario:${servicoAtivoId}:${inicio}`,
+        `agendar:confirmar:${servicoAtivoId}:${inicio}`,
+      ]) {
+        const agendamento = (await carregarDadosParaOBot(pool, oficinaCId, conversaCId, clique(idDaOpcao, confirmacao)))!.oficina.agendamento!;
+        assert.equal(agendamento.servicoId, servicoAtivoId, idDaOpcao);
+        assert.deepEqual(agendamento.confirmacao, confirmacao);
+        assert.equal(agendamento.dias!.length, 14);
+        assert.equal(agendamento.dias![0]!.data, '2026-12-21');
+        assert.equal(agendamento.dias!.at(-1)!.data, '2027-01-03');
+        // Hoje às 10:00 com 60 min de antecedência: o primeiro horário é 11:00; amanhã começa às 08:00.
+        assert.equal(agendamento.dias![0]!.horarios[0]!.horario, '11:00');
+        assert.equal(agendamento.dias![1]!.horarios[0]!.inicio.toISOString(), inicio);
+      }
+    });
+
+    it('serviço inativo ou de outra oficina: dias null (o bot responde que não está disponível)', async () => {
+      for (const servicoId of [servicoInativoId, servicoDaOficinaBId]) {
+        const dados = await carregarDadosParaOBot(pool, oficinaCId, conversaCId, clique(`agendar:servico:${servicoId}`, confirmacao));
+        assert.deepEqual(dados!.oficina.agendamento, { servicoId, dias: null, confirmacao });
+      }
     });
   });
 });

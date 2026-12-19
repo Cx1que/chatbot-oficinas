@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { ConteudoDaMensagem } from '@oficinabot/whatsapp';
 import { ETAPA_AGUARDANDO_MEDIDA_DO_PNEU, ETAPA_RESULTADO_DO_PNEU, interpretarMedidaDoPneu, TEXTO_MEDIDA_NAO_ENTENDIDA, TEXTO_PEDIDO_DA_MEDIDA } from './fluxo-pneus.ts';
 import { ETAPA_ESCOLHENDO_SERVICO, TEXTO_DA_LISTA_DE_SERVICOS, type ServicoParaOBot } from './fluxo-precos.ts';
+import { TEXTO_ESCOLHA_O_SERVICO_PARA_AGENDAR } from './fluxo-agendamento.ts';
 import {
   ETAPA_MENU,
   IDS_DO_MENU,
@@ -47,6 +48,7 @@ function oficinaPara(mensagem: MensagemParaOBot, temPneusCadastrados = true): Of
     temPneusCadastrados,
     servicosAtivos: [SERVICO],
     pneusDaMedidaPedida: medida === null ? null : { medida, pneus: [{ marca: 'Pirelli', precoCentavos: 35000, quantidade: 4 }] },
+    agendamento: null,
     informacoes: INFORMACOES_SEM_CADASTRO,
   };
 }
@@ -168,10 +170,10 @@ describe('bot: recomeço, saudações e palavras-chave (#97)', () => {
       }
     });
 
-    it('preços abre a lista (#11); pneus pede a medida (#12); as que ainda não têm fluxo seguem o placeholder', () => {
+    it('preços abre a lista (#11); pneus pede a medida (#12); agendar abre os serviços para agendar (#13)', () => {
       assert.equal(corpo(responder(texto('tabela'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_DA_LISTA_DE_SERVICOS);
       assert.equal(corpo(responder(texto('pneu'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_PEDIDO_DA_MEDIDA);
-      assert.equal(corpo(responder(texto('marcar'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_DA_OPCAO_EM_CONSTRUCAO);
+      assert.equal(corpo(responder(texto('marcar'), ETAPA_MENU, HA_5_MINUTOS).conteudo), TEXTO_ESCOLHA_O_SERVICO_PARA_AGENDAR);
     });
 
     it('"pneu" numa oficina sem pneus não leva a pneus: "não entendi"', () => {

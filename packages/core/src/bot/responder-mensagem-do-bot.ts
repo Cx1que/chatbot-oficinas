@@ -6,7 +6,6 @@ import {
   montarDetalheDoServico,
   montarListaDeServicos,
   PREFIXO_DA_PAGINA_DE_SERVICOS,
-  PREFIXO_DE_AGENDAR_SERVICO,
   PREFIXO_DO_SERVICO,
   TEXTO_DA_LISTA_DE_SERVICOS,
   TEXTO_SEM_SERVICOS,
@@ -29,6 +28,13 @@ import {
 import { comecaComSaudacao, ehSaudacao, identificarOpcaoPorPalavraChave } from './entender-texto.ts';
 import { ETAPA_INFORMACOES, montarInformacoesDaOficina, TEXTO_SEM_INFORMACOES, type InformacoesDaOficina } from './fluxo-informacoes.ts';
 import { colocarAvisoNoComeco, montarAvisoForaDoHorario, podeDarOAvisoForaDoHorario } from './fluxo-fora-do-horario.ts';
+import {
+  interpretarIdDeAgendamento,
+  PREFIXO_DO_AGENDAMENTO,
+  responderOpcaoDeAgendamento,
+  type AgendamentoParaOBot,
+  type OpcaoDeAgendamento,
+} from './fluxo-agendamento.ts';
 
 // Lógica do bot (issue #10): função PURA, sem banco e sem fila. Recebe a mensagem do cliente,
 // o estado da conversa e os dados da oficina, e devolve a resposta e o novo estado da conversa.
@@ -108,6 +114,11 @@ export interface OficinaParaOBot {
   pneusDaMedidaPedida: PneusDaMedidaPedida | null;
   /** Endereço, formas de pagamento, fuso, horário da semana e bloqueios de hoje até 15 dias à frente (#15, #17). */
   informacoes: InformacoesDaOficina;
+  /**
+   * Agenda do serviço de um id "agendar:*" (#13): os horários livres dos próximos 14 dias e, no
+   * "Confirmar", o resultado da gravação. Só vem preenchido quando o id da mensagem é desses.
+   */
+  agendamento: AgendamentoParaOBot | null;
 }
 
 export interface EntradaDoBot {
@@ -160,8 +171,8 @@ function responderPeloFluxo(entrada: EntradaDoBot): RespostaDoFluxo {
 
   // Ordem: cliques → saudação exata → medida de pneu → palavra-chave → começa com saudação →
   // etapa de pedido da medida → primeira mensagem ou conversa recomeçada → "não entendi".
-  // Clique numa opção ("menu:*", "servico:*", "servicos:pagina:*", "agendar:servico:*",
-  // "pneus:outra") vale em qualquer etapa, inclusive numa lista antiga.
+  // Clique numa opção ("menu:*", "servico:*", "servicos:pagina:*", "agendar:*", "pneus:outra")
+  // vale em qualquer etapa, inclusive numa lista antiga.
   const idDaOpcao = mensagem.idDaOpcaoEscolhida;
   if (idDaOpcao?.startsWith(PREFIXO_DAS_OPCOES_DO_MENU)) {
     const respostaDaOpcao = responderOpcaoDoMenu(idDaOpcao, oficina, mensagem.recebidaEm);
@@ -175,9 +186,11 @@ function responderPeloFluxo(entrada: EntradaDoBot): RespostaDoFluxo {
   if (idDaOpcao?.startsWith(PREFIXO_DO_SERVICO)) {
     return mostrarDetalheDoServico(oficina, idDaOpcao.slice(PREFIXO_DO_SERVICO.length));
   }
-  if (idDaOpcao?.startsWith(PREFIXO_DE_AGENDAR_SERVICO)) {
-    // #13 substitui: agendamento do serviço escolhido, usando o servicoId que vem depois do prefixo.
-    return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
+  // Agendamento (#13): "agendar:servico:*" (também do detalhe do serviço, #11), "agendar:dia:*"...
+  // Um id "agendar:*" que não se lê segue as outras regras (cai no "não entendi").
+  const opcaoDeAgendamento = idDaOpcao?.startsWith(PREFIXO_DO_AGENDAMENTO) ? interpretarIdDeAgendamento(idDaOpcao) : null;
+  if (opcaoDeAgendamento !== null) {
+    return responderAgendamento(opcaoDeAgendamento, oficina, mensagem.recebidaEm);
   }
   if (idDaOpcao === ID_OUTRA_MEDIDA) {
     return pedirMedidaDoPneu(oficina);
@@ -242,8 +255,7 @@ function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot, agora
     case IDS_DO_MENU.precos:
       return mostrarListaDeServicos(oficina, 1, TEXTO_DA_LISTA_DE_SERVICOS);
     case IDS_DO_MENU.agendar:
-      // #13 substitui: agendamento.
-      return mostrarMenu(TEXTO_DA_OPCAO_EM_CONSTRUCAO, oficina);
+      return responderAgendamento({ tipo: 'pagina_de_servicos', pagina: 1 }, oficina, agora);
     case IDS_DO_MENU.pneus:
       return pedirMedidaDoPneu(oficina);
     case IDS_DO_MENU.informacoes:
@@ -256,6 +268,22 @@ function responderOpcaoDoMenu(idDaOpcao: string, oficina: OficinaParaOBot, agora
     default:
       return null;
   }
+}
+
+/** Fluxo de agendamento (#13); sem serviços ativos, o mesmo aviso da #11 com o menu. */
+function responderAgendamento(opcao: OpcaoDeAgendamento, oficina: OficinaParaOBot, agora: Date): RespostaDoFluxo {
+  return responderOpcaoDeAgendamento(
+    opcao,
+    {
+      servicosAtivos: oficina.servicosAtivos,
+      agendamento: oficina.agendamento,
+      endereco: oficina.informacoes.endereco,
+      fusoHorario: oficina.informacoes.fusoHorario,
+    },
+    agora,
+    { menu: IDS_DO_MENU.inicio, atendente: IDS_DO_MENU.atendente },
+    mostrarMenu(TEXTO_SEM_SERVICOS, oficina),
+  );
 }
 
 /** Página da lista de serviços; sem serviços ativos, o aviso com o menu. */

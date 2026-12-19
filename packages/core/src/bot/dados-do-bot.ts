@@ -1,9 +1,18 @@
 import type { ConexaoDoBanco, PoolDeConexoes } from '@oficinabot/banco';
+import type { ResultadoDaConfirmacaoDoAgendamento } from '../agenda/agendamento-pelo-bot.ts';
+import { buscarHorariosDisponiveis } from '../agenda/agendamentos.ts';
 import { listarBloqueiosNoPeriodo, somarDias } from '../agenda/bloqueios.ts';
 import { dataEHorarioNoFusoDaOficina, instanteNoFusoDaOficina } from '../agenda/fuso-horario.ts';
 import { buscarHorariosDeFuncionamento } from '../agenda/horarios-funcionamento.ts';
 import { listarPneus } from '../pneus/pneus.ts';
 import { listarServicos } from '../servicos/servicos.ts';
+import {
+  DIAS_OFERECIDOS_PARA_AGENDAR,
+  interpretarIdDeAgendamento,
+  PREFIXO_DO_AGENDAMENTO,
+  servicoDaOpcaoDeAgendamento,
+  type AgendamentoParaOBot,
+} from './fluxo-agendamento.ts';
 import { DIAS_PARA_PROCURAR_A_PROXIMA_ABERTURA } from './fluxo-fora-do-horario.ts';
 import type { InformacoesDaOficina } from './fluxo-informacoes.ts';
 import { interpretarMedidaDoPneu, type PneusDaMedidaPedida } from './fluxo-pneus.ts';
@@ -48,12 +57,18 @@ export interface MensagemParaCarregarOBot extends Pick<MensagemParaOBot, 'conteu
   idsDasMensagensDoGrupo: string[];
   /** Instante da primeira mensagem do grupo. */
   grupoComecouEm: Date;
+  /**
+   * Só no clique em "Confirmar" (agendar:confirmar:..., #13): o resultado da gravação, que o
+   * worker faz antes de carregar os dados. Vai para o bot em oficina.agendamento.confirmacao.
+   */
+  confirmacaoDoAgendamento?: ResultadoDaConfirmacaoDoAgendamento | null;
 }
 
 /**
  * null se a oficina ou a conversa não existir (ou a conversa for de outra oficina).
- * A mensagem decide o que mais carregar: os pneus só quando o texto traz uma medida (#12)
- * e o instante da mensagem anterior do cliente (#97). As informações da oficina (#15) vêm
+ * A mensagem decide o que mais carregar: os pneus só quando o texto traz uma medida (#12),
+ * os horários livres só num clique "agendar:*" com um serviço (#13) e o instante da mensagem
+ * anterior do cliente (#97). As informações da oficina (#15) vêm
  * sempre: são consultas pequenas, e a resposta fora do horário (#17) também as usa.
  */
 export async function carregarDadosParaOBot(
@@ -88,6 +103,7 @@ export async function carregarDadosParaOBot(
   // Serviços ativos, ordenados por nome: preço e duração lidos do banco a cada mensagem (#11).
   const servicosAtivos = await listarServicos(pool, oficinaId, { ativo: true });
   const pneusDaMedidaPedida = linhaOficina.tem_pneus_cadastrados ? await carregarPneusDaMedidaPedida(pool, oficinaId, mensagem) : null;
+  const agendamento = await carregarAgendamentoParaOBot(pool, oficinaId, mensagem, linhaOficina.fuso_horario, servicosAtivos);
   const mensagemAnteriorDoClienteEm = await buscarMensagemAnteriorDoClienteEm(pool, oficinaId, conversaId, mensagem);
   const informacoes = await carregarInformacoesDaOficina(pool, oficinaId, linhaOficina, mensagem.recebidaEm);
   return {
@@ -106,6 +122,7 @@ export async function carregarDadosParaOBot(
         duracaoEstimadaMinutos: servico.duracaoEstimadaMinutos,
       })),
       pneusDaMedidaPedida,
+      agendamento,
       informacoes,
     },
     conversa: {
@@ -172,6 +189,39 @@ async function buscarMensagemAnteriorDoClienteEm(
     [oficinaId, conversaId, mensagem.idsDasMensagensDoGrupo, mensagem.grupoComecouEm],
   );
   return resultado.rows[0]?.anterior_em ?? null;
+}
+
+/**
+ * A agenda do serviço de um clique "agendar:*" (#13): os horários livres de hoje até 13 dias à
+ * frente, no fuso da oficina, pela mesma regra que a criação revalida (buscarHorariosDisponiveis),
+ * e o resultado da confirmação, se houver. Serviço que não está ativo: dias null. "Agora" é o
+ * instante da mensagem, como no resto da resposta; a gravação usa o relógio real.
+ */
+async function carregarAgendamentoParaOBot(
+  pool: PoolDeConexoes,
+  oficinaId: string,
+  mensagem: MensagemParaCarregarOBot,
+  fusoHorario: string,
+  servicosAtivos: { id: string }[],
+): Promise<AgendamentoParaOBot | null> {
+  const idDaOpcao = mensagem.idDaOpcaoEscolhida;
+  const opcao = idDaOpcao?.startsWith(PREFIXO_DO_AGENDAMENTO) ? interpretarIdDeAgendamento(idDaOpcao) : null;
+  const servicoId = opcao === null ? null : servicoDaOpcaoDeAgendamento(opcao);
+  if (servicoId === null) {
+    return null;
+  }
+  const confirmacao = mensagem.confirmacaoDoAgendamento ?? null;
+  if (!servicosAtivos.some((servico) => servico.id === servicoId)) {
+    return { servicoId, dias: null, confirmacao };
+  }
+  const hoje = dataEHorarioNoFusoDaOficina(mensagem.recebidaEm, fusoHorario).data;
+  const horarios = await buscarHorariosDisponiveis(pool, oficinaId, {
+    servicoId,
+    dataInicio: hoje,
+    dataFim: somarDias(hoje, DIAS_OFERECIDOS_PARA_AGENDAR - 1),
+    agora: mensagem.recebidaEm,
+  });
+  return { servicoId, dias: horarios?.dias ?? null, confirmacao };
 }
 
 /** Pneus (inclusive zerados) da medida digitada; null se a mensagem não for texto com medida. */

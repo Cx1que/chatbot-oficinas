@@ -20,7 +20,7 @@ const INFORMACOES_SEM_CADASTRO = { endereco: null, formasPagamento: null, fusoHo
 /** Instante fixo das mensagens dos testes (o recomeço da #97 compara com a mensagem anterior). */
 const RECEBIDA_EM = new Date('2026-12-14T12:00:00Z');
 
-const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO };
+const OFICINA_SEM_PNEUS: OficinaParaOBot = { nome: 'Oficina do Zé', mensagemBoasVindas: null, mensagemForaDoHorario: null, avisoForaDoHorarioAtivo: true, temPneusCadastrados: false, servicosAtivos: [], pneusDaMedidaPedida: null, informacoes: INFORMACOES_SEM_CADASTRO, agendamento: null };
 const OFICINA_COM_PNEUS: OficinaParaOBot = { ...OFICINA_SEM_PNEUS, temPneusCadastrados: true };
 const CONVERSA_NOVA: ConversaParaOBot = { etapaAtual: null, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
 const CONVERSA_NO_MENU: ConversaParaOBot = { etapaAtual: ETAPA_MENU, contextoEtapa: {}, mensagemAnteriorDoClienteEm: null, avisoForaDoHorarioEm: null };
@@ -92,8 +92,9 @@ describe('bot: menu inicial (#10)', () => {
   });
 
   it('cada opção "menu:*" ainda sem fluxo responde o texto de construção com o menu, na etapa "menu"', () => {
-    // menu:precos ganhou o fluxo na #11, menu:pneus na #12 e menu:informacoes na #15 (fluxo-*.test.ts).
-    for (const idDaOpcao of IDS_DO_MENU_COM_PNEUS.filter((id) => id !== IDS_DO_MENU.precos && id !== IDS_DO_MENU.pneus && id !== IDS_DO_MENU.informacoes)) {
+    // menu:precos ganhou o fluxo na #11, menu:pneus na #12, menu:informacoes na #15 e menu:agendar na #13 (fluxo-*.test.ts).
+    const opcoesComFluxo: string[] = [IDS_DO_MENU.precos, IDS_DO_MENU.pneus, IDS_DO_MENU.informacoes, IDS_DO_MENU.agendar];
+    for (const idDaOpcao of IDS_DO_MENU_COM_PNEUS.filter((id) => !opcoesComFluxo.includes(id))) {
       const resposta = responderMensagemDoBot({ mensagem: cliqueNaLista(idDaOpcao), conversa: CONVERSA_NO_MENU, oficina: OFICINA_COM_PNEUS });
       const lista = exigirLista(resposta.conteudo);
       assert.equal(lista.corpo, 'Essa opção ainda está em construção. Escolha outra:', `opção: ${idDaOpcao}`);
@@ -106,7 +107,8 @@ describe('bot: menu inicial (#10)', () => {
 
   it('clique numa lista antiga, em outra etapa ou numa conversa sem etapa, vai para a opção', () => {
     for (const conversa of [CONVERSA_EM_OUTRA_ETAPA, CONVERSA_NOVA]) {
-      const resposta = responderMensagemDoBot({ mensagem: cliqueNaLista(IDS_DO_MENU.agendar), conversa, oficina: OFICINA_SEM_PNEUS });
+      // menu:atendente ainda é o placeholder (#16); menu:agendar ganhou o fluxo na #13.
+      const resposta = responderMensagemDoBot({ mensagem: cliqueNaLista(IDS_DO_MENU.atendente), conversa, oficina: OFICINA_SEM_PNEUS });
       assert.equal(exigirLista(resposta.conteudo).corpo, TEXTO_DA_OPCAO_EM_CONSTRUCAO);
       assert.equal(resposta.novaEtapa, ETAPA_MENU);
       assert.deepEqual(resposta.novoContexto, {});

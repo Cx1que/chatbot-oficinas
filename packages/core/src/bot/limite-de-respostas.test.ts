@@ -34,6 +34,7 @@ function entrada(mensagemAnteriorDoClienteEm: Date | null = HA_5_MINUTOS): Entra
       temPneusCadastrados: false,
       servicosAtivos: [],
       pneusDaMedidaPedida: null,
+      agendamento: null,
       informacoes: { endereco: null, formasPagamento: null, fusoHorario: 'America/Sao_Paulo', semana: { dias: [] }, bloqueiosDosProximosDias: [] },
     },
   };
