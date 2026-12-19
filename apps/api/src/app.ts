@@ -4,6 +4,7 @@ import { registrarAcessoDaOficina } from './autenticacao/acesso-da-oficina.ts';
 import { registrarAutenticacao, type OpcoesDeAutenticacao } from './autenticacao/registrar-autenticacao.ts';
 import { registrarDocumentacao, type OpcoesDaDocumentacao } from './documentacao/registrar-documentacao.ts';
 import { rotasAgenda } from './rotas/agenda.ts';
+import { rotasAgendamentos } from './rotas/agendamentos.ts';
 import { rotasAutenticacao, type OpcoesRotasAutenticacao } from './rotas/autenticacao.ts';
 import { rotasBloqueios } from './rotas/bloqueios.ts';
 import { rotasClientes } from './rotas/clientes.ts';
@@ -73,5 +74,6 @@ export function construirApp(dependencias: DependenciasDaApp): FastifyInstance {
   app.register(rotasHorariosFuncionamento, opcoesRotasDeNegocio);
   app.register(rotasBloqueios, opcoesRotasDeNegocio);
   app.register(rotasAgenda, opcoesRotasDeNegocio);
+  app.register(rotasAgendamentos, opcoesRotasDeNegocio);
   return app;
 }
