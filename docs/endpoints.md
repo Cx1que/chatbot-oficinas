@@ -94,7 +94,7 @@ Legenda: ✅ feito · 🔲 planejado
 
 | | Fase | Endpoint | Issue | Resumo |
 |---|---|---|---|---|
-| 🔲 | MVP | `GET /agenda/horarios-disponiveis?data=&servicoId=` | #13, #31 | Horários livres (funcionamento, bloqueios, capacidade, duração). Mesma função usada pelo bot. |
+| ✅ | MVP | `GET /agenda/horarios-disponiveis?servicoId=&data=&dataFim=` | #13, #31 | Dono e mecânico. Horários livres do serviço em cada dia de `data` a `dataFim` (no máximo 14 dias, de hoje até hoje + 30): grade de 30 min nas faixas de funcionamento menos os bloqueios, duração do serviço (60 min se não tiver), antecedência de 60 min, o serviço cabe inteiro na faixa e cabe na capacidade. Mesma regra que a criação do agendamento revalida. Feito na parte 1 de #31/#13. |
 | 🔲 | MVP | `GET /agendamentos?inicio=&fim=&status=` | #31 | Lista para as visões de dia e semana. |
 | 🔲 | MVP | `GET /agendamentos/:id` | #31 | O card completo (cliente, veículo, anexos, orçamento). |
 | 🔲 | MVP | `POST /agendamentos` | #31 | O dono cria pelo painel; revalida a disponibilidade. |

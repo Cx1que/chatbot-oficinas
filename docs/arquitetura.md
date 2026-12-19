@@ -164,7 +164,7 @@ Quando oficinas querem comportamentos diferentes, a diferença vira **configura�
 ## Capacidade de atendimentos simultâneos (issue #30)
 
 - **Uma capacidade única por oficina:** `oficina.capacidade_atendimentos_simultaneos` diz quantos carros a oficina atende ao mesmo tempo, um inteiro de 1 a 20. O dono altera pelo `PATCH /oficina`. O banco garante só o mínimo (CHECK ≥ 1); o máximo fica no core, para poder mudar sem migração.
-- **Como entra na agenda (#31/#13):** um horário fica livre enquanto o número de agendamentos que se cruzam com ele for menor que a capacidade.
+- **Como entra na agenda (#31/#13):** um horário fica livre enquanto, em todo o intervalo dele, os agendamentos que ocupam vaga e estão acontecendo ao mesmo tempo forem menos que a capacidade (contagem do pico, veja "Horários disponíveis e criação de agendamento").
 - **Diminuir não cancela:** reduzir a capacidade não mexe nos agendamentos já feitos; só impede novos nos horários que ficarem lotados.
 - **Capacidade por recurso** (elevador, balanceadora, alinhadora) fica para a V2, se as oficinas precisarem.
 
@@ -187,6 +187,25 @@ Quando oficinas querem comportamentos diferentes, a diferença vira **configura�
 - **Regras:** fim depois do início; período que já terminou não é aceito (começar no passado e terminar no futuro, sim); até 366 dias; motivo até 100 caracteres.
 - **Bloquear não cancela agendamentos já feitos:** a agenda (#31) deve avisar o dono quando houver agendamentos dentro de um bloqueio.
 - **V2:** feriados automáticos (nacionais e locais) e bloqueios recorrentes (ex.: todo sábado à tarde).
+
+## Horários disponíveis e criação de agendamento (issues #31 e #13, parte 1)
+
+Calcula os horários que podem ser oferecidos ao cliente (bot) e ao dono (painel), e cria o agendamento sem estourar a capacidade, mesmo com dois pedidos ao mesmo tempo. O fluxo do bot (parte 2) e as rotas de agendamentos do painel (parte 3) vêm depois.
+
+- **Onde fica:** as regras, puras, em `packages/core/src/agenda/horarios-disponiveis.ts`; a carga do banco e a gravação em `agenda/agendamentos.ts`; as faixas efetivas (horário do dia menos os bloqueios, `faixasEfetivasDoDia`) em `agenda/faixas-efetivas.ts`, compartilhadas com o bot (#15, #17).
+- **Regras** (constantes exportadas):
+  - **Grade** (`INTERVALO_DA_GRADE_EM_MINUTOS` = 30): os inícios oferecidos vão de 30 em 30 minutos a partir do início de cada faixa efetiva. Se um bloqueio termina às 10:15, a faixa seguinte começa às 10:15 e a grade também.
+  - **Duração:** `servico.duracao_estimada_minutos`, ou `DURACAO_PADRAO_EM_MINUTOS` = 60 se o serviço não tiver. O fim é `inicio + duração`, exclusivo.
+  - **Antecedência** (`ANTECEDENCIA_MINIMA_EM_MINUTOS` = 60): nada começa antes de agora + 60 minutos. Com agora às 09:10, o primeiro horário é 10:30.
+  - **Limite de dias** (`DIAS_MAXIMOS_A_FRENTE` = 30): nada termina depois do fim do dia de hoje + 30 dias, no fuso da oficina.
+  - **Cabe inteiro numa faixa efetiva:** o serviço não atravessa o almoço, o fechamento nem um bloqueio.
+  - **Vagas:** ocupam vaga os status de `STATUS_QUE_OCUPAM_VAGA` (agendado, confirmado, em_andamento, aguardando_aprovacao); concluido, cancelado e nao_compareceu liberam. Em **todo** o intervalo [início, fim) do novo agendamento, os que ocupam vaga e estão acontecendo ao mesmo tempo precisam ficar abaixo da capacidade (`oficina.capacidade_atendimentos_simultaneos`). A contagem é uma varredura de eventos (cada agendamento soma 1 no início e tira 1 no fim; no mesmo instante, as saídas antes das entradas, porque o fim é exclusivo) e usa o pico. Contar "quantos se cruzam com o intervalo inteiro" recusaria vagas reais: com capacidade 2, alinhamento das 09:00 às 09:40 e balanceamento das 09:00 às 09:15, um serviço de 40 minutos às 09:15 cabe (no pico só há o alinhamento); com mais um carro das 09:30 às 10:10, não cabe.
+- **Uma função só para calcular e para gravar:** `intervaloEstaDisponivel({ inicio, fim, agora, fusoHorario, semana, bloqueios, agendamentosQueOcupamVaga, capacidade })` é a única regra de "cabe na agenda". `calcularHorariosDisponiveis` a chama em cada início da grade, e `criarAgendamento` a chama de novo antes de gravar. Assim o horário oferecido e o horário aceito nunca discordam, e uma regra nova (ex.: tempo entre serviços) entra num lugar só.
+- **Consulta** (`buscarHorariosDisponiveis(pool, oficinaId, { servicoId, dataInicio, dataFim?, agora? })`): o serviço precisa ser ativo e da oficina (senão `null` → 404); `dataFim` padrão = `dataInicio`; datas de hoje até hoje + 30 dias, no máximo `DIAS_MAXIMOS_POR_CONSULTA` = 14 por vez (senão `ErroDeValidacao` → 400). Carrega a semana, os bloqueios e os agendamentos que ocupam vaga no período, todos com `oficina_id` no WHERE. Cada dia vem com `data`, `diaSemana` e a lista de `{ horario, inicio, fim }`; dias sem horário livre vêm com a lista vazia.
+- **Criação segura** (`criarAgendamento(pool, oficinaId, { clienteId, servicoId, inicio, origem, descricaoProblema?, veiculoId?, agora? })`): numa transação, trava a agenda da oficina (`travarAgendaDaOficina`, `pg_advisory_xact_lock` com a chave `agenda:<oficinaId>`, como a trava por conversa da #18), confere que cliente, serviço (ativo) e veículo (se houver) são da oficina (`ErroDeValidacao`), calcula o fim, **relê a agenda dentro da transação** e revalida com `intervaloEstaDisponivel`. Indisponível → `ErroDeConflito` "Esse horário não está mais disponível" (409). Grava com status `agendado`.
+- **Por que a trava:** sem ela, duas criações ao mesmo tempo leriam a mesma agenda (READ COMMITTED), as duas veriam a vaga livre e as duas gravariam. Com a trava por oficina, a segunda só lê depois que a primeira confirmou, e vê o agendamento novo. A trava é por oficina (e não por horário) porque um agendamento novo pode ocupar vaga de horários vizinhos; as criações são poucas, então serializá-las não pesa. Um teste dispara várias criações simultâneas no mesmo horário: com capacidade 1, só uma é criada.
+- **A consulta não reserva:** a lista é uma foto da agenda. Entre a consulta e a criação, o horário pode ser ocupado; quem cria trata o 409 oferecendo os horários de novo.
+- **Rota:** `GET /agenda/horarios-disponiveis?servicoId=&data=&dataFim=` (`apps/api/src/rotas/agenda.ts`), para dono e mecânico.
 
 ## Configurações: mensagens padrão e pausa do bot (issue #34)
 
@@ -263,7 +282,7 @@ A estrutura que os fluxos do bot (#11, #12, #13, #15, #16, #17, #18) vão usar.
 
 ### Resposta fora do horário de funcionamento (issue #17)
 
-- **Peças puras** em `packages/core/src/bot/fluxo-fora-do-horario.ts`, sobre as da #15 em `fluxo-informacoes.ts` (`faixasEfetivasDoDia`, `faixaEfetivaAtual`, `estaAbertaAgora`), que a linha de hoje da #15 também usa.
+- **Peças puras** em `packages/core/src/bot/fluxo-fora-do-horario.ts`, sobre as da #15 em `fluxo-informacoes.ts` (`faixaEfetivaAtual`, `estaAbertaAgora`) e as faixas efetivas em `agenda/faixas-efetivas.ts` (`faixasEfetivasDoDia`), que a linha de hoje da #15 também usa.
 - **Regra de fechado** (`estaFechadaAgora`): agora não está em nenhuma faixa efetiva de hoje, no fuso da oficina. Faixa efetiva = faixa do dia menos os bloqueios; o intervalo de almoço conta como fechado, e um bloqueio pode fechar o dia todo ou só uma parte. A abertura conta como aberta e o fechamento como fechada. **Oficina sem nenhum horário cadastrado nunca está fechada** (não há aviso).
 - **Aviso no começo da resposta normal, nunca como mensagem separada:** o bot decide a resposta do fluxo como sempre e, se a oficina estiver fechada, põe o aviso no começo do corpo (lista, botões ou texto), separado por uma linha em branco. A etapa e o contexto são os do fluxo. Uma mensagem a mais custaria uma mensagem a mais da janela e poderia chegar fora de ordem.
 - **Texto:** padrão `textoPadraoForaDoHorario` ("🌙 No momento estamos fechados. Você pode consultar preços[ e pneus] por aqui, e respondemos o restante assim que abrirmos.", com " e pneus" só se a oficina tiver pneus cadastrados) ou a mensagem personalizada `oficina.mensagem_fora_do_horario` (#34), que o substitui. Na linha de baixo, a próxima abertura.

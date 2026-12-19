@@ -101,6 +101,39 @@ export {
   type OpcoesDaListaDeBloqueios,
 } from './agenda/bloqueios.ts';
 export {
+  ANTECEDENCIA_MINIMA_EM_MINUTOS,
+  calcularHorariosDisponiveis,
+  DIAS_MAXIMOS_A_FRENTE,
+  DURACAO_PADRAO_EM_MINUTOS,
+  INTERVALO_DA_GRADE_EM_MINUTOS,
+  intervaloEstaDisponivel,
+  limiteDaAgenda,
+  STATUS_DE_AGENDAMENTO,
+  STATUS_QUE_OCUPAM_VAGA,
+  statusOcupaVaga,
+  type AgendaDaOficina,
+  type DiaComHorariosDisponiveis,
+  type HorarioDisponivel,
+  type IntervaloParaConferir,
+  type PeriodoOcupado,
+  type PeriodoParaCalcular,
+  type StatusDoAgendamento,
+} from './agenda/horarios-disponiveis.ts';
+export {
+  buscarHorariosDisponiveis,
+  criarAgendamento,
+  DIAS_MAXIMOS_POR_CONSULTA,
+  MENSAGEM_HORARIO_INDISPONIVEL,
+  ORIGENS_DE_AGENDAMENTO,
+  travarAgendaDaOficina,
+  validarPeriodoDaConsulta,
+  type AgendamentoCriado,
+  type ConsultaDeHorariosDisponiveis,
+  type DadosDoNovoAgendamento,
+  type HorariosDisponiveisDoServico,
+  type OrigemDoAgendamento,
+} from './agenda/agendamentos.ts';
+export {
   buscarClienteComVeiculos,
   type ClienteComVeiculos,
   type VeiculoDoCliente,
@@ -192,14 +225,12 @@ export {
   estaAbertaAgora,
   ETAPA_INFORMACOES,
   faixaEfetivaAtual,
-  faixasEfetivasDoDia,
   montarInformacoesDaOficina,
   montarLinkDoMapa,
   TEXTO_SEM_INFORMACOES,
-  type FaixaEfetiva,
   type InformacoesDaOficina,
-  type PeriodoBloqueado,
 } from './bot/fluxo-informacoes.ts';
+export { faixasEfetivasDoDia, type FaixaEfetiva, type PeriodoBloqueado } from './agenda/faixas-efetivas.ts';
 export {
   colocarAvisoNoComeco,
   descreverProximaAbertura,

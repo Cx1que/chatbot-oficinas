@@ -1,4 +1,4 @@
-import { executarEmTransacao, type PoolDeConexoes } from '@oficinabot/banco';
+import { executarEmTransacao, type ConexaoDoBanco, type PoolDeConexoes } from '@oficinabot/banco';
 import { ErroDeValidacao } from '../erros.ts';
 
 // Horário de funcionamento da oficina (issue #29). Cada linha de horario_funcionamento é
@@ -66,7 +66,8 @@ export function nomeDoDiaDaSemana(diaSemana: number): string {
 }
 
 /** Sempre os 7 dias, de 0 a 6, com as faixas ordenadas por abertura; dia sem faixa vem com []. */
-export async function buscarHorariosDeFuncionamento(pool: PoolDeConexoes, oficinaId: string): Promise<SemanaDeFuncionamento> {
+/** Aceita a conexão de uma transação: a criação de agendamento (#13) relê a semana com a agenda travada. */
+export async function buscarHorariosDeFuncionamento(pool: PoolDeConexoes | ConexaoDoBanco, oficinaId: string): Promise<SemanaDeFuncionamento> {
   const resultado = await pool.query<LinhaHorario>(CONSULTA_DAS_FAIXAS_DA_OFICINA, [oficinaId]);
   return montarSemana(resultado.rows);
 }
