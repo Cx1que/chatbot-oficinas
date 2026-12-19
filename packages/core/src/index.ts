@@ -166,6 +166,7 @@ export { carregarDadosParaOBot, gravarEtapaDaConversa, type DadosParaOBot, type 
 export { grupoSoTemEncerramentos, montarMensagemDoGrupo } from './bot/agrupar-mensagens.ts';
 export {
   decidirRespostaDoBot,
+  limitePermiteRespostaDoFluxo,
   TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE,
   type DecisaoDoBot,
   type LimiteDeRespostasDaConversa,

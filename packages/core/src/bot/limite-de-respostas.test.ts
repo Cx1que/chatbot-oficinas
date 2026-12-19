@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ETAPA_RESULTADO_DO_PNEU } from './fluxo-pneus.ts';
-import { decidirRespostaDoBot, TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE, type DecisaoDoBot } from './limite-de-respostas.ts';
+import { decidirRespostaDoBot, limitePermiteRespostaDoFluxo, TEXTO_DE_ENCAMINHAMENTO_PELO_LIMITE, type DecisaoDoBot } from './limite-de-respostas.ts';
 import {
   ETAPA_MENU,
   INTERVALO_PARA_RECOMECAR_A_CONVERSA_EM_HORAS,
@@ -99,5 +99,24 @@ describe('decidirRespostaDoBot: limite de respostas por conversa (#18)', () => {
       novaQuantidadeRespostasBot: 1,
     });
     assert.deepEqual(decidir(30, 30, HA_5_MINUTOS), { responde: false });
+  });
+});
+
+describe('limitePermiteRespostaDoFluxo (#13: o worker só grava o agendamento se o cliente vai receber a resposta do fluxo)', () => {
+  function permite(quantidadeRespostasBot: number, limiteRespostasBotPorConversa = 30, mensagemAnteriorDoClienteEm: Date | null = HA_5_MINUTOS): boolean {
+    const { mensagem, conversa } = entrada(mensagemAnteriorDoClienteEm);
+    return limitePermiteRespostaDoFluxo(mensagem, conversa, { quantidadeRespostasBot, limiteRespostasBotPorConversa });
+  }
+
+  it('igual a decidirRespostaDoBot: true só quando a resposta é a do fluxo', () => {
+    for (const [quantidade, limite] of [[0, 30], [28, 30], [29, 30], [30, 30], [3, 5], [4, 5], [5, 5]] as const) {
+      const decisao = decidir(quantidade, limite);
+      const respostaDoFluxo = decisao.responde && decisao.resposta.conteudo.tipo !== 'texto';
+      assert.equal(permite(quantidade, limite), respostaDoFluxo, `${quantidade} de ${limite}`);
+    }
+  });
+
+  it('conversa recomeçada (mais de 12h): a contagem zera', () => {
+    assert.equal(permite(30, 30, HA_12H01), true);
   });
 });

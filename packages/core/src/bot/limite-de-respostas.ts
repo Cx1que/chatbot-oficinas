@@ -1,4 +1,4 @@
-import { conversaRecomecou, ETAPA_MENU, responderMensagemDoBot, type EntradaDoBot, type RespostaDoBot } from './responder-mensagem-do-bot.ts';
+import { conversaRecomecou, ETAPA_MENU, responderMensagemDoBot, type ConversaParaOBot, type EntradaDoBot, type MensagemParaOBot, type RespostaDoBot } from './responder-mensagem-do-bot.ts';
 
 // Limite de respostas do bot por conversa (issue #18): função PURA. O worker carrega a contagem
 // (conversa.quantidade_respostas_bot) e o limite da oficina, e grava a nova contagem junto com a etapa.
@@ -28,7 +28,7 @@ export type DecisaoDoBot =
  */
 export function decidirRespostaDoBot(entrada: EntradaDoBot, limiteDeRespostas: LimiteDeRespostasDaConversa): DecisaoDoBot {
   const { mensagem, conversa } = entrada;
-  const quantidadeRespostasBot = conversaRecomecou(mensagem, conversa) ? 0 : limiteDeRespostas.quantidadeRespostasBot;
+  const quantidadeRespostasBot = quantidadeEfetivaDeRespostas(mensagem, conversa, limiteDeRespostas);
   const limite = limiteDeRespostas.limiteRespostasBotPorConversa;
   if (quantidadeRespostasBot >= limite) {
     return { responde: false };
@@ -49,4 +49,22 @@ export function decidirRespostaDoBot(entrada: EntradaDoBot, limiteDeRespostas: L
     };
   }
   return { responde: true, resposta: responderMensagemDoBot(entrada), novaQuantidadeRespostasBot: quantidadeRespostasBot + 1 };
+}
+
+/**
+ * Se a resposta a esta mensagem vai ser a do fluxo (e não o encaminhamento nem o silêncio do limite).
+ * O worker consulta antes de gravar um agendamento confirmado pelo bot (#13): sem a resposta do
+ * fluxo, o cliente não saberia que o horário foi marcado.
+ */
+export function limitePermiteRespostaDoFluxo(
+  mensagem: MensagemParaOBot,
+  conversa: ConversaParaOBot,
+  limiteDeRespostas: LimiteDeRespostasDaConversa,
+): boolean {
+  return quantidadeEfetivaDeRespostas(mensagem, conversa, limiteDeRespostas) < limiteDeRespostas.limiteRespostasBotPorConversa - 1;
+}
+
+/** A contagem que vale para esta mensagem: zera quando a conversa recomeça (#97). */
+function quantidadeEfetivaDeRespostas(mensagem: MensagemParaOBot, conversa: ConversaParaOBot, limiteDeRespostas: LimiteDeRespostasDaConversa): number {
+  return conversaRecomecou(mensagem, conversa) ? 0 : limiteDeRespostas.quantidadeRespostasBot;
 }
