@@ -57,11 +57,24 @@ export interface AgendaDaOficina {
   capacidade: number;
 }
 
-export interface IntervaloParaConferir extends AgendaDaOficina {
+/**
+ * Variações da regra para quem agenda pelo painel (#31). Ausentes: a regra do bot.
+ * - antecedenciaMinimaEmMinutos: padrão ANTECEDENCIA_MINIMA_EM_MINUTOS; 0 = só não pode estar no passado.
+ * - ignorarCapacidade: encaixe; as vagas não contam, mas o funcionamento, os bloqueios e o limite de dias, sim.
+ */
+export interface OpcoesDaRegraDaAgenda {
+  antecedenciaMinimaEmMinutos?: number;
+  ignorarCapacidade?: boolean;
+}
+
+export interface IntervaloParaConferir extends AgendaDaOficina, OpcoesDaRegraDaAgenda {
   inicio: Date;
   /** Exclusivo. */
   fim: Date;
 }
+
+/** Por que o intervalo não pode ser agendado (motivoDaIndisponibilidade). */
+export type MotivoDaIndisponibilidade = 'intervalo_invalido' | 'passado' | 'antecedencia' | 'alem_do_limite' | 'fora_do_funcionamento' | 'sem_vaga';
 
 export interface HorarioDisponivel {
   /** "HH:MM" do início, no fuso da oficina. */
@@ -95,30 +108,48 @@ export function limiteDaAgenda(agora: Date, fusoHorario: string): Date {
 
 /**
  * O intervalo [inicio, fim) pode ser agendado:
- * - começa pelo menos ANTECEDENCIA_MINIMA_EM_MINUTOS depois de agora;
+ * - começa pelo menos ANTECEDENCIA_MINIMA_EM_MINUTOS depois de agora (ou a antecedência das opções; nunca no passado);
  * - termina até o fim do dia de hoje + DIAS_MAXIMOS_A_FRENTE, no fuso da oficina;
  * - cabe inteiro numa faixa efetiva do dia do início (não atravessa almoço, fechamento nem bloqueio);
  * - em todo o intervalo, os agendamentos que ocupam vaga, contados ao mesmo tempo, ficam
- *   abaixo da capacidade (fim exclusivo: um que termina às 09:00 não cruza com um que começa às 09:00).
+ *   abaixo da capacidade (fim exclusivo: um que termina às 09:00 não cruza com um que começa às 09:00),
+ *   a não ser no encaixe (ignorarCapacidade).
  */
 export function intervaloEstaDisponivel(intervalo: IntervaloParaConferir): boolean {
+  return motivoDaIndisponibilidade(intervalo) === null;
+}
+
+/**
+ * A mesma regra de intervaloEstaDisponivel, dizendo qual parte recusou (null = disponível),
+ * na ordem: intervalo inválido, passado, antecedência, limite de dias, funcionamento/bloqueio, vagas.
+ * Com as opções do painel: antecedência 0 (só não pode estar no passado) e, no encaixe, sem as vagas.
+ */
+export function motivoDaIndisponibilidade(intervalo: IntervaloParaConferir): MotivoDaIndisponibilidade | null {
   const inicio = intervalo.inicio.getTime();
   const fim = intervalo.fim.getTime();
   if (Number.isNaN(inicio) || Number.isNaN(fim) || fim <= inicio) {
-    return false;
+    return 'intervalo_invalido';
   }
-  if (inicio < intervalo.agora.getTime() + ANTECEDENCIA_MINIMA_EM_MINUTOS * UM_MINUTO_EM_MILISSEGUNDOS) {
-    return false;
+  const agora = intervalo.agora.getTime();
+  if (inicio < agora) {
+    return 'passado';
+  }
+  const antecedenciaMinima = intervalo.antecedenciaMinimaEmMinutos ?? ANTECEDENCIA_MINIMA_EM_MINUTOS;
+  if (inicio < agora + antecedenciaMinima * UM_MINUTO_EM_MILISSEGUNDOS) {
+    return 'antecedencia';
   }
   if (fim > limiteDaAgenda(intervalo.agora, intervalo.fusoHorario).getTime()) {
-    return false;
+    return 'alem_do_limite';
   }
   const dataDoInicio = dataEHorarioNoFusoDaOficina(intervalo.inicio, intervalo.fusoHorario).data;
   const faixas = faixasEfetivasDoDia(dataDoInicio, intervalo.fusoHorario, intervalo.semana, intervalo.bloqueios);
   if (!faixas.some((faixa) => faixa.inicio <= inicio && fim <= faixa.fim)) {
-    return false;
+    return 'fora_do_funcionamento';
   }
-  return maiorOcupacaoNoIntervalo(inicio, fim, intervalo.agendamentosQueOcupamVaga) < intervalo.capacidade;
+  if (!intervalo.ignorarCapacidade && maiorOcupacaoNoIntervalo(inicio, fim, intervalo.agendamentosQueOcupamVaga) >= intervalo.capacidade) {
+    return 'sem_vaga';
+  }
+  return null;
 }
 
 /**

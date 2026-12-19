@@ -7,10 +7,12 @@ import {
   calcularHorariosDisponiveis,
   DIAS_MAXIMOS_A_FRENTE,
   DURACAO_PADRAO_EM_MINUTOS,
-  intervaloEstaDisponivel,
+  motivoDaIndisponibilidade,
   STATUS_QUE_OCUPAM_VAGA,
   type AgendaDaOficina,
   type DiaComHorariosDisponiveis,
+  type MotivoDaIndisponibilidade,
+  type OpcoesDaRegraDaAgenda,
   type PeriodoOcupado,
   type StatusDoAgendamento,
 } from './horarios-disponiveis.ts';
@@ -27,6 +29,19 @@ export const ORIGENS_DE_AGENDAMENTO = ['bot', 'painel'] as const;
 export type OrigemDoAgendamento = (typeof ORIGENS_DE_AGENDAMENTO)[number];
 
 export const MENSAGEM_HORARIO_INDISPONIVEL = 'Esse horário não está mais disponível';
+
+/**
+ * O motivo da recusa, para quem agenda pelo painel (#31). Pelo bot, a mensagem é sempre
+ * MENSAGEM_HORARIO_INDISPONIVEL: o cliente só recebe "acabou de ser preenchido" com outros horários.
+ */
+export const MENSAGENS_DA_INDISPONIBILIDADE: Record<MotivoDaIndisponibilidade, string> = {
+  intervalo_invalido: 'Horário inválido',
+  passado: 'Esse horário já passou',
+  antecedencia: 'Esse horário está perto demais de agora',
+  alem_do_limite: `Só dá para agendar até ${DIAS_MAXIMOS_A_FRENTE} dias à frente`,
+  fora_do_funcionamento: 'Fora do horário de funcionamento ou num bloqueio da agenda: o serviço precisa caber inteiro num horário de atendimento',
+  sem_vaga: 'Não há vaga nesse horário: a capacidade de atendimentos simultâneos está completa (marque como encaixe para agendar mesmo assim)',
+};
 
 export interface ConsultaDeHorariosDisponiveis {
   servicoId: string;
@@ -45,7 +60,7 @@ export interface HorariosDisponiveisDoServico {
   dias: DiaComHorariosDisponiveis[];
 }
 
-export interface DadosDoNovoAgendamento {
+export interface DadosDoNovoAgendamento extends OpcoesDaRegraDaAgenda {
   clienteId: string;
   servicoId: string;
   inicio: Date;
@@ -169,6 +184,18 @@ export async function criarAgendamento(
   oficinaId: string,
   dados: DadosDoNovoAgendamento,
 ): Promise<AgendamentoCriado> {
+  return executarEmTransacao(pool, (conexao) => criarAgendamentoNaTransacao(conexao, oficinaId, dados));
+}
+
+/**
+ * criarAgendamento dentro de uma transação já aberta (o painel cria o cliente novo na mesma
+ * transação, #31): trava a agenda até o fim dela. A trava é da transação, então pode ser pedida de novo.
+ */
+export async function criarAgendamentoNaTransacao(
+  conexao: ConexaoDoBanco,
+  oficinaId: string,
+  dados: DadosDoNovoAgendamento,
+): Promise<AgendamentoCriado> {
   if (!(dados.inicio instanceof Date) || Number.isNaN(dados.inicio.getTime())) {
     throw new ErroDeValidacao('Início do agendamento inválido');
   }
@@ -179,41 +206,46 @@ export async function criarAgendamento(
   const veiculoId = dados.veiculoId ?? null;
   const agora = dados.agora ?? new Date();
 
-  return executarEmTransacao(pool, async (conexao) => {
-    await travarAgendaDaOficina(conexao, oficinaId);
-    if (!(await clienteEhDaOficina(conexao, oficinaId, dados.clienteId))) {
-      throw new ErroDeValidacao('Cliente não encontrado');
-    }
-    const duracaoMinutos = await buscarDuracaoDoServicoAtivo(conexao, oficinaId, dados.servicoId);
-    if (duracaoMinutos === null) {
-      throw new ErroDeValidacao('Serviço não encontrado ou inativo');
-    }
-    if (veiculoId !== null && !(await veiculoEhDaOficina(conexao, oficinaId, veiculoId))) {
-      throw new ErroDeValidacao('Veículo não encontrado');
-    }
-    const oficina = await buscarFusoECapacidade(conexao, oficinaId);
-    if (oficina === null) {
-      throw new ErroDeValidacao('Oficina não encontrada');
-    }
-    const inicio = dados.inicio;
-    const fim = new Date(inicio.getTime() + duracaoMinutos * 60 * 1000);
-    // Bloqueios e agendamentos que se cruzam com [inicio, fim): os outros não mudam a resposta.
-    const agenda = await carregarAgenda(conexao, oficinaId, oficina, agora, inicio, fim);
-    if (!intervaloEstaDisponivel({ ...agenda, inicio, fim })) {
-      throw new ErroDeConflito(MENSAGEM_HORARIO_INDISPONIVEL);
-    }
-    const resultado = await conexao.query<LinhaAgendamento>(
-      `INSERT INTO agendamento (oficina_id, cliente_id, veiculo_id, servico_id, inicio, fim, status, origem, descricao_problema, mensagem_confirmacao_id)
-       VALUES ($1, $2, $3, $4, $5, $6, 'agendado', $7, $8, $9)
-       RETURNING id, cliente_id, veiculo_id, servico_id, inicio, fim, status, origem, descricao_problema, criado_em`,
-      [oficinaId, dados.clienteId, veiculoId, dados.servicoId, inicio, fim, dados.origem, descricaoProblema, dados.mensagemConfirmacaoId ?? null],
-    );
-    return paraAgendamentoCriado(resultado.rows[0]!);
+  await travarAgendaDaOficina(conexao, oficinaId);
+  if (!(await clienteEhDaOficina(conexao, oficinaId, dados.clienteId))) {
+    throw new ErroDeValidacao('Cliente não encontrado');
+  }
+  const duracaoMinutos = await buscarDuracaoDoServicoAtivo(conexao, oficinaId, dados.servicoId);
+  if (duracaoMinutos === null) {
+    throw new ErroDeValidacao('Serviço não encontrado ou inativo');
+  }
+  if (veiculoId !== null && !(await veiculoEhDaOficina(conexao, oficinaId, veiculoId))) {
+    throw new ErroDeValidacao('Veículo não encontrado');
+  }
+  const oficina = await buscarFusoECapacidade(conexao, oficinaId);
+  if (oficina === null) {
+    throw new ErroDeValidacao('Oficina não encontrada');
+  }
+  const inicio = dados.inicio;
+  const fim = new Date(inicio.getTime() + duracaoMinutos * 60 * 1000);
+  // Bloqueios e agendamentos que se cruzam com [inicio, fim): os outros não mudam a resposta.
+  const agenda = await carregarAgenda(conexao, oficinaId, oficina, agora, inicio, fim);
+  const motivo = motivoDaIndisponibilidade({
+    ...agenda,
+    inicio,
+    fim,
+    antecedenciaMinimaEmMinutos: dados.antecedenciaMinimaEmMinutos,
+    ignorarCapacidade: dados.ignorarCapacidade,
   });
+  if (motivo !== null) {
+    throw new ErroDeConflito(dados.origem === 'painel' ? MENSAGENS_DA_INDISPONIBILIDADE[motivo] : MENSAGEM_HORARIO_INDISPONIVEL);
+  }
+  const resultado = await conexao.query<LinhaAgendamento>(
+    `INSERT INTO agendamento (oficina_id, cliente_id, veiculo_id, servico_id, inicio, fim, status, origem, descricao_problema, mensagem_confirmacao_id)
+     VALUES ($1, $2, $3, $4, $5, $6, 'agendado', $7, $8, $9)
+     RETURNING id, cliente_id, veiculo_id, servico_id, inicio, fim, status, origem, descricao_problema, criado_em`,
+    [oficinaId, dados.clienteId, veiculoId, dados.servicoId, inicio, fim, dados.origem, descricaoProblema, dados.mensagemConfirmacaoId ?? null],
+  );
+  return paraAgendamentoCriado(resultado.rows[0]!);
 }
 
 /** Duração do serviço ativo da oficina (ou a padrão); null se não existe, é de outra oficina ou está inativo. */
-async function buscarDuracaoDoServicoAtivo(executor: ExecutorDoBanco, oficinaId: string, servicoId: string): Promise<number | null> {
+export async function buscarDuracaoDoServicoAtivo(executor: ExecutorDoBanco, oficinaId: string, servicoId: string): Promise<number | null> {
   if (typeof servicoId !== 'string' || !ehUuid(servicoId)) {
     return null;
   }
@@ -225,7 +257,7 @@ async function buscarDuracaoDoServicoAtivo(executor: ExecutorDoBanco, oficinaId:
   return servico ? (servico.duracao_estimada_minutos ?? DURACAO_PADRAO_EM_MINUTOS) : null;
 }
 
-async function buscarFusoECapacidade(executor: ExecutorDoBanco, oficinaId: string): Promise<{ fusoHorario: string; capacidade: number } | null> {
+export async function buscarFusoECapacidade(executor: ExecutorDoBanco, oficinaId: string): Promise<{ fusoHorario: string; capacidade: number } | null> {
   const resultado = await executor.query<{ fuso_horario: string; capacidade_atendimentos_simultaneos: number }>(
     'SELECT fuso_horario, capacidade_atendimentos_simultaneos FROM oficina WHERE id = $1',
     [oficinaId],
@@ -234,14 +266,18 @@ async function buscarFusoECapacidade(executor: ExecutorDoBanco, oficinaId: strin
   return oficina ? { fusoHorario: oficina.fuso_horario, capacidade: oficina.capacidade_atendimentos_simultaneos } : null;
 }
 
-/** Semana, bloqueios e agendamentos que ocupam vaga e se cruzam com [inicioDoPeriodo, fimDoPeriodo). */
-async function carregarAgenda(
+/**
+ * Semana, bloqueios e agendamentos que ocupam vaga e se cruzam com [inicioDoPeriodo, fimDoPeriodo).
+ * agendamentoIgnoradoId: o agendamento que está sendo remarcado não conta contra si mesmo (#31).
+ */
+export async function carregarAgenda(
   executor: ExecutorDoBanco,
   oficinaId: string,
   oficina: { fusoHorario: string; capacidade: number },
   agora: Date,
   inicioDoPeriodo: Date,
   fimDoPeriodo: Date,
+  agendamentoIgnoradoId: string | null = null,
 ): Promise<AgendaDaOficina> {
   const semana = await buscarHorariosDeFuncionamento(executor, oficinaId);
   const bloqueios = await listarBloqueiosNoPeriodo(executor, oficinaId, inicioDoPeriodo, fimDoPeriodo);
@@ -251,8 +287,9 @@ async function carregarAgenda(
       WHERE oficina_id = $1
         AND status = ANY($2::status_agendamento[])
         AND inicio < $4
-        AND fim > $3`,
-    [oficinaId, STATUS_QUE_OCUPAM_VAGA, inicioDoPeriodo, fimDoPeriodo],
+        AND fim > $3
+        AND ($5::uuid IS NULL OR id <> $5)`,
+    [oficinaId, STATUS_QUE_OCUPAM_VAGA, inicioDoPeriodo, fimDoPeriodo, agendamentoIgnoradoId],
   );
   return {
     agora,
@@ -272,7 +309,7 @@ async function clienteEhDaOficina(executor: ExecutorDoBanco, oficinaId: string, 
   return resultado.rowCount === 1;
 }
 
-async function veiculoEhDaOficina(executor: ExecutorDoBanco, oficinaId: string, veiculoId: string): Promise<boolean> {
+export async function veiculoEhDaOficina(executor: ExecutorDoBanco, oficinaId: string, veiculoId: string): Promise<boolean> {
   if (typeof veiculoId !== 'string' || !ehUuid(veiculoId)) {
     return false;
   }

@@ -9,6 +9,7 @@ import {
   DURACAO_PADRAO_EM_MINUTOS,
   INTERVALO_DA_GRADE_EM_MINUTOS,
   intervaloEstaDisponivel,
+  motivoDaIndisponibilidade,
   STATUS_DE_AGENDAMENTO,
   STATUS_QUE_OCUPAM_VAGA,
   statusOcupaVaga,
@@ -188,5 +189,44 @@ describe('horários disponíveis (#31)', () => {
     const [dia] = calcularHorariosDisponiveis({ ...AGENDA_LIVRE, ...agendaEmManaus, dataInicio: SEGUNDA, dataFim: SEGUNDA, duracaoMinutos: 60 });
     assert.deepEqual(dia!.horarios[0], { horario: '08:00', inicio: new Date('2027-03-01T12:00:00Z'), fim: new Date('2027-03-01T13:00:00Z') });
     assert.equal(dia!.horarios.at(-1)!.horario, '17:00');
+  });
+
+  describe('opções do painel (#31) e o motivo da recusa', () => {
+    const AGORA_SEGUNDA_09_10 = em(SEGUNDA, '09:10');
+    const OCUPADO_09_10 = [periodo(SEGUNDA, '09:00', '10:00')];
+
+    function motivo(horarioInicio: string, horarioFim: string, agenda: Partial<AgendaDaOficina> = {}, opcoes = {}, data = SEGUNDA) {
+      return motivoDaIndisponibilidade({ ...AGENDA_LIVRE, ...agenda, ...opcoes, inicio: em(data, horarioInicio), fim: em(data, horarioFim) });
+    }
+
+    it('cada parte da regra tem o seu motivo; disponível = null (e intervaloEstaDisponivel = true)', () => {
+      assert.equal(motivo('09:00', '09:00'), 'intervalo_invalido');
+      assert.equal(motivo('09:00', '09:30', { agora: AGORA_SEGUNDA_09_10 }), 'passado');
+      assert.equal(motivo('09:30', '10:00', { agora: AGORA_SEGUNDA_09_10 }), 'antecedencia');
+      assert.equal(motivo('09:00', '09:30', {}, {}, '2027-04-01'), 'alem_do_limite');
+      assert.equal(motivo('11:30', '12:30'), 'fora_do_funcionamento');
+      assert.equal(motivo('09:00', '09:30', { agendamentosQueOcupamVaga: OCUPADO_09_10 }), 'sem_vaga');
+      assert.equal(motivo('10:00', '10:30', { agendamentosQueOcupamVaga: OCUPADO_09_10 }), null);
+      assert.equal(cabe(SEGUNDA, '10:00', '10:30', { agendamentosQueOcupamVaga: OCUPADO_09_10 }), true);
+    });
+
+    it('antecedência 0: vale daqui a 10 minutos, mas nunca no passado', () => {
+      assert.equal(motivo('09:20', '09:50', { agora: AGORA_SEGUNDA_09_10 }, { antecedenciaMinimaEmMinutos: 0 }), null);
+      assert.equal(motivo('09:00', '09:30', { agora: AGORA_SEGUNDA_09_10 }, { antecedenciaMinimaEmMinutos: 0 }), 'passado');
+    });
+
+    it('encaixe (ignorarCapacidade): passa da capacidade, mas continua exigindo funcionamento, bloqueio e limite de dias', () => {
+      const encaixe = { ignorarCapacidade: true };
+      const ocupada = { agendamentosQueOcupamVaga: OCUPADO_09_10 };
+      assert.equal(motivo('09:00', '09:30', ocupada, encaixe), null);
+      assert.equal(motivo('11:30', '12:30', ocupada, encaixe), 'fora_do_funcionamento');
+      assert.equal(motivo('09:00', '09:30', { ...ocupada, bloqueios: [periodo(SEGUNDA, '08:00', '12:00')] }, encaixe), 'fora_do_funcionamento');
+      assert.equal(motivo('09:00', '09:30', ocupada, encaixe, '2027-04-01'), 'alem_do_limite');
+    });
+
+    it('sem as opções, a regra do bot: a antecedência mínima e as vagas valem', () => {
+      assert.equal(cabe(SEGUNDA, '09:30', '10:00', { agora: AGORA_SEGUNDA_09_10 }), false);
+      assert.equal(cabe(SEGUNDA, '09:00', '09:30', { agendamentosQueOcupamVaga: OCUPADO_09_10 }), false);
+    });
   });
 });
