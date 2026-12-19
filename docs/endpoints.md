@@ -95,11 +95,11 @@ Legenda: ✅ feito · 🔲 planejado
 | | Fase | Endpoint | Issue | Resumo |
 |---|---|---|---|---|
 | ✅ | MVP | `GET /agenda/horarios-disponiveis?servicoId=&data=&dataFim=` | #13, #31 | Dono e mecânico. Horários livres do serviço em cada dia de `data` a `dataFim` (no máximo 14 dias, de hoje até hoje + 30): grade de 30 min nas faixas de funcionamento menos os bloqueios, duração do serviço (60 min se não tiver), antecedência de 60 min, o serviço cabe inteiro na faixa e cabe na capacidade. Mesma regra que a criação do agendamento revalida. Feito na parte 1 de #31/#13. |
-| 🔲 | MVP | `GET /agendamentos?inicio=&fim=&status=` | #31 | Lista para as visões de dia e semana. |
-| 🔲 | MVP | `GET /agendamentos/:id` | #31 | O card completo (cliente, veículo, anexos, orçamento). |
-| 🔲 | MVP | `POST /agendamentos` | #31 | O dono cria pelo painel; revalida a disponibilidade. |
-| 🔲 | MVP | `PATCH /agendamentos/:id` | #31 | Remarcar ou editar a descrição. |
-| 🔲 | MVP | `PATCH /agendamentos/:id/status` | #31, #58 | Muda o status (na V2, avisa o cliente). |
+| ✅ | MVP | `GET /agendamentos?data=&dataFim=&status=` | #31 | Dono e mecânico. Os que começam de `data` a `dataFim` (dias no fuso da oficina; sem `data`, hoje; no máximo 31 dias; passado vale), de todos os status ou só os de `?status` (repetido ou separado por vírgula), ordenados pelo início. Cada item: id, inicio, fim, data e horario (no fuso), status, origem, descricaoProblema, cliente { id, nome, telefoneWhatsapp }, servico { id, nome } ou null, veiculoId, criadoEm, atualizadoEm. |
+| ✅ | MVP | `GET /agendamentos/:id` | #31 | Dono e mecânico. O mesmo formato da lista (anexos e orçamento ficam para quando existirem). |
+| ✅ | MVP | `POST /agendamentos` | #31 | Só o dono. `{ clienteId \| cliente: { telefoneWhatsapp, nome }, servicoId, data, horario, descricaoProblema?, veiculoId?, encaixe? }`. Cliente novo pelo telefone (só dígitos, com DDI; telefone já cadastrado usa o cliente existente). Mesmas regras do bot com a agenda travada, sem a antecedência mínima (mas não no passado); `encaixe` ignora as vagas. 409 com o motivo. |
+| ✅ | MVP | `PATCH /agendamentos/:id` | #31 | Só o dono. Remarca ou corrige data, horário, serviço (recalcula o fim), descrição e veículo; revalida sem contar o próprio; só agendamento que ocupa vaga. |
+| ✅ | MVP | `PATCH /agendamentos/:id/status` | #31, #58 | Só o dono. `{ status }` pelas transições permitidas (409 nas outras; o mesmo status responde 200 sem mudar). Avisar o cliente fica para a V2 (#58). |
 
 ## 10. Orçamento
 

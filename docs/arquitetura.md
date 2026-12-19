@@ -190,7 +190,7 @@ Quando oficinas querem comportamentos diferentes, a diferença vira **configura�
 
 ## Horários disponíveis e criação de agendamento (issues #31 e #13, parte 1)
 
-Calcula os horários que podem ser oferecidos ao cliente (bot) e ao dono (painel), e cria o agendamento sem estourar a capacidade, mesmo com dois pedidos ao mesmo tempo. O fluxo do bot (parte 2) está em "Agendar pelo bot (issue #13)"; as rotas de agendamentos do painel (parte 3) vêm depois.
+Calcula os horários que podem ser oferecidos ao cliente (bot) e ao dono (painel), e cria o agendamento sem estourar a capacidade, mesmo com dois pedidos ao mesmo tempo. O fluxo do bot (parte 2) está em "Agendar pelo bot (issue #13)"; as rotas de agendamentos do painel (parte 3), em "Agenda do painel (issue #31)".
 
 - **Onde fica:** as regras, puras, em `packages/core/src/agenda/horarios-disponiveis.ts`; a carga do banco e a gravação em `agenda/agendamentos.ts`; as faixas efetivas (horário do dia menos os bloqueios, `faixasEfetivasDoDia`) em `agenda/faixas-efetivas.ts`, compartilhadas com o bot (#15, #17).
 - **Regras** (constantes exportadas):
@@ -200,12 +200,41 @@ Calcula os horários que podem ser oferecidos ao cliente (bot) e ao dono (painel
   - **Limite de dias** (`DIAS_MAXIMOS_A_FRENTE` = 30): nada termina depois do fim do dia de hoje + 30 dias, no fuso da oficina.
   - **Cabe inteiro numa faixa efetiva:** o serviço não atravessa o almoço, o fechamento nem um bloqueio.
   - **Vagas:** ocupam vaga os status de `STATUS_QUE_OCUPAM_VAGA` (agendado, confirmado, em_andamento, aguardando_aprovacao); concluido, cancelado e nao_compareceu liberam. Em **todo** o intervalo [início, fim) do novo agendamento, os que ocupam vaga e estão acontecendo ao mesmo tempo precisam ficar abaixo da capacidade (`oficina.capacidade_atendimentos_simultaneos`). A contagem é uma varredura de eventos (cada agendamento soma 1 no início e tira 1 no fim; no mesmo instante, as saídas antes das entradas, porque o fim é exclusivo) e usa o pico. Contar "quantos se cruzam com o intervalo inteiro" recusaria vagas reais: com capacidade 2, alinhamento das 09:00 às 09:40 e balanceamento das 09:00 às 09:15, um serviço de 40 minutos às 09:15 cabe (no pico só há o alinhamento); com mais um carro das 09:30 às 10:10, não cabe.
-- **Uma função só para calcular e para gravar:** `intervaloEstaDisponivel({ inicio, fim, agora, fusoHorario, semana, bloqueios, agendamentosQueOcupamVaga, capacidade })` é a única regra de "cabe na agenda". `calcularHorariosDisponiveis` a chama em cada início da grade, e `criarAgendamento` a chama de novo antes de gravar. Assim o horário oferecido e o horário aceito nunca discordam, e uma regra nova (ex.: tempo entre serviços) entra num lugar só.
+- **Uma função só para calcular e para gravar:** `intervaloEstaDisponivel({ inicio, fim, agora, fusoHorario, semana, bloqueios, agendamentosQueOcupamVaga, capacidade })` é a única regra de "cabe na agenda". `calcularHorariosDisponiveis` a chama em cada início da grade, e `criarAgendamento` a chama de novo antes de gravar. Assim o horário oferecido e o horário aceito nunca discordam, e uma regra nova (ex.: tempo entre serviços) entra num lugar só. Desde a #31, ela é `motivoDaIndisponibilidade(...) === null`: a mesma regra, dizendo qual parte recusou (`passado`, `antecedencia`, `alem_do_limite`, `fora_do_funcionamento`, `sem_vaga`), com as opções do painel (`antecedenciaMinimaEmMinutos`, `ignorarCapacidade`). Sem as opções, é a regra do bot.
 - **Consulta** (`buscarHorariosDisponiveis(pool, oficinaId, { servicoId, dataInicio, dataFim?, agora? })`): o serviço precisa ser ativo e da oficina (senão `null` → 404); `dataFim` padrão = `dataInicio`; datas de hoje até hoje + 30 dias, no máximo `DIAS_MAXIMOS_POR_CONSULTA` = 14 por vez (senão `ErroDeValidacao` → 400). Carrega a semana, os bloqueios e os agendamentos que ocupam vaga no período, todos com `oficina_id` no WHERE. Cada dia vem com `data`, `diaSemana` e a lista de `{ horario, inicio, fim }`; dias sem horário livre vêm com a lista vazia.
 - **Criação segura** (`criarAgendamento(pool, oficinaId, { clienteId, servicoId, inicio, origem, descricaoProblema?, veiculoId?, mensagemConfirmacaoId?, agora? })`): numa transação, trava a agenda da oficina (`travarAgendaDaOficina`, `pg_advisory_xact_lock` com a chave `agenda:<oficinaId>`, como a trava por conversa da #18), confere que cliente, serviço (ativo) e veículo (se houver) são da oficina (`ErroDeValidacao`), calcula o fim, **relê a agenda dentro da transação** e revalida com `intervaloEstaDisponivel`. Indisponível → `ErroDeConflito` "Esse horário não está mais disponível" (409). Grava com status `agendado`. `mensagemConfirmacaoId` (só do bot, #13) liga o agendamento à mensagem do clique em "Confirmar"; sem ele, a coluna fica null.
 - **Por que a trava:** sem ela, duas criações ao mesmo tempo leriam a mesma agenda (READ COMMITTED), as duas veriam a vaga livre e as duas gravariam. Com a trava por oficina, a segunda só lê depois que a primeira confirmou, e vê o agendamento novo. A trava é por oficina (e não por horário) porque um agendamento novo pode ocupar vaga de horários vizinhos; as criações são poucas, então serializá-las não pesa. Um teste dispara várias criações simultâneas no mesmo horário: com capacidade 1, só uma é criada.
 - **A consulta não reserva:** a lista é uma foto da agenda. Entre a consulta e a criação, o horário pode ser ocupado; quem cria trata o 409 oferecendo os horários de novo.
 - **Rota:** `GET /agenda/horarios-disponiveis?servicoId=&data=&dataFim=` (`apps/api/src/rotas/agenda.ts`), para dono e mecânico.
+
+## Agenda do painel (issue #31)
+
+As rotas com que o dono e o mecânico veem a agenda, e com que o dono agenda, remarca e muda o status (parte 3 do agendamento; fecha #31 e #13).
+
+- **Onde fica:** `packages/core/src/agenda/agendamentos-do-painel.ts` (`listarAgendamentos`, `buscarAgendamento`, `criarAgendamentoPeloPainel`, `remarcarAgendamento`, `alterarStatusDoAgendamento`); rotas em `apps/api/src/rotas/agendamentos.ts`, esquemas em `apps/api/src/esquemas/agendamentos.ts` (tag "Agenda").
+- **Rotas:** `GET /agendamentos?data=&dataFim=&status=` e `GET /agendamentos/:id` (dono e mecânico); `POST /agendamentos` (201), `PATCH /agendamentos/:id` e `PATCH /agendamentos/:id/status` (só o dono). super_admin 403, sem login 401, campo extra 400, e outra oficina, inexistente ou id inválido 404 com o mesmo corpo. Cliente, serviço ou veículo de outra oficina no corpo: 400 (como um id que não existe).
+- **O card:** id, inicio e fim (instantes), data e horario do início no fuso da oficina, status, origem (`bot` ou `painel`), descricaoProblema, cliente { id, nome, telefoneWhatsapp }, servico { id, nome } ou null, veiculoId, criadoEm, atualizadoEm.
+- **Listagem:** os que **começam** de `data` a `dataFim`, dias no fuso da oficina (um agendamento às 23:30 de segunda em São Paulo é da segunda, mesmo sendo terça em UTC). Sem `data`, hoje na oficina; sem `dataFim`, um dia; no máximo 31 dias (uma visão de mês); datas passadas valem (histórico). `?status` repetido ou separado por vírgula; status desconhecido → 400. Ordem: início.
+- **Data e horário no fuso:** o painel manda `data` "AAAA-MM-DD" e `horario` "HH:MM" da oficina; a conversão para o instante passa por `instanteNoFusoDaOficina`. A grade de 30 minutos é só a dos horários oferecidos: o dono pode marcar 09:15.
+- **Cliente novo pelo painel:** exatamente um entre `clienteId` e `cliente { telefoneWhatsapp, nome }`. O telefone vai como o WhatsApp manda (só dígitos, com DDI e DDD, 10 a 15), para casar com o cliente que vier a escrever pelo bot (`UNIQUE (oficina_id, telefone_whatsapp)`); o nome tem até 80 caracteres. Se o telefone já existe na oficina, usa esse cadastro e o nome não muda (corrigir o nome é da #33). O cliente é criado na **mesma transação** do agendamento (`criarAgendamentoNaTransacao`): se o horário for recusado, o cliente novo não fica gravado.
+- **Mesma regra do bot, com duas diferenças** (opções de `motivoDaIndisponibilidade`):
+  - **Sem antecedência mínima:** o dono pode marcar para daqui a 10 minutos (o cliente que chega na hora); o início só não pode estar no passado. A antecedência de 60 minutos é só do bot.
+  - **Encaixe** (`encaixe: true`): ignora a capacidade (marca mesmo com as vagas ocupadas). Continua exigindo o funcionamento menos os bloqueios (o serviço cabe inteiro numa faixa efetiva), o passado e o limite de 30 dias.
+  Com a agenda travada e relida na transação, como no bot. Recusa → 409 com o motivo (`MENSAGENS_DA_INDISPONIBILIDADE`, ex.: "Não há vaga nesse horário: ... (marque como encaixe para agendar mesmo assim)"). Pelo bot, a mensagem continua "Esse horário não está mais disponível" em qualquer motivo.
+- **Remarcar** (`PATCH /agendamentos/:id`): data, horário, serviço, descrição do problema e veículo; campo ausente não muda (horário sem data mantém o dia). Só agendamento com status que ocupa vaga. O fim é recalculado pela duração do serviço (o novo, ou o atual mesmo que tenha sido desativado). Mudando o início ou o fim, revalida com a agenda travada **sem contar o próprio agendamento** (`carregarAgenda` com `agendamentoIgnoradoId`): remarcar 09:00 → 09:15 com capacidade 1 não conflita consigo. Só a descrição ou o veículo: não revalida (um agendamento em andamento, já no passado, continua editável). Encaixe vale como na criação. Corpo vazio ou só `encaixe`: 400.
+- **Status** (`PATCH /agendamentos/:id/status`, `TRANSICOES_DE_STATUS`):
+
+  | De | Para |
+  |---|---|
+  | agendado | confirmado, em_andamento, cancelado, nao_compareceu |
+  | confirmado | em_andamento, cancelado, nao_compareceu |
+  | em_andamento | aguardando_aprovacao, concluido |
+  | aguardando_aprovacao | em_andamento, concluido, cancelado |
+  | concluido, cancelado, nao_compareceu | nenhum (finais) |
+
+  Outra transição: 409 "Não dá para passar de concluído para agendado". O mesmo status responde 200 sem mudar nada, nem o `atualizado_em` (idempotente: dois cliques no painel). Voltar a um status que ocupa vaga (aguardando_aprovacao → em_andamento) não revalida a capacidade: o carro já está na oficina. Cancelar e não compareceu liberam a vaga. A linha é travada (`FOR UPDATE`) para que duas mudanças ao mesmo tempo sigam a tabela.
+- **`atualizado_em`:** atualizado em cada remarcação e mudança de status.
+- **Fica para depois:** avisar o cliente pelo WhatsApp quando o dono cria, remarca, confirma ou cancela (V2, #58, com template fora da janela de 24h); a tela do painel; anexos e orçamento no card (V2); coleta de veículo pelo bot (#14).
 
 ## Configurações: mensagens padrão e pausa do bot (issue #34)
 
@@ -357,7 +386,7 @@ O cliente escolhe serviço, dia e horário em listas e confirma num botão; o ag
   - Dois "Confirmar" (mensagens diferentes) do mesmo cliente: o segundo encontra o primeiro (passo 3) e responde "Agendado!" de novo, sem gravar. Dois clientes no mesmo horário: a trava da agenda serializa; com a vaga tomada, o segundo recebe "acabou de ser preenchido" com os outros horários.
   - Limite aceito: se o job cair depois de enfileirar uma resposta "indisponível" e, antes da repetição, a vaga for liberada, a repetição grava o agendamento, mas o envio já enfileirado (o "indisponível") é o que vale. Exige uma queda e um cancelamento no mesmo horário em segundos.
 - **`mensagem_confirmacao_id`:** `UUID NULL UNIQUE REFERENCES mensagem(id) ON DELETE SET NULL`. Apagar mensagens (por exemplo, na exclusão de dados da LGPD) não apaga nem trava o agendamento.
-- **Fica para depois:** veículo, placa e descrição do problema (#14); "Falar com atendente" (#16, ainda o placeholder); as rotas de agendamentos do painel (parte 3); lembretes; remarcar e cancelar pelo bot.
+- **Fica para depois:** veículo, placa e descrição do problema (#14); "Falar com atendente" (#16, ainda o placeholder); lembretes; remarcar e cancelar pelo bot. As rotas do painel estão em "Agenda do painel (issue #31)".
 
 ## Canal de mensagens trocável e simulador
 

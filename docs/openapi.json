@@ -5232,6 +5232,1782 @@
           }
         }
       }
+    },
+    "/agendamentos": {
+      "get": {
+        "summary": "Agendamentos de um dia ou de um período",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Dono e mecânico. Os agendamentos que começam de data até dataFim (inclusive; dias no fuso da oficina), no máximo 31 dias, de qualquer status ou só dos pedidos em ?status (repetido, ?status=agendado&status=confirmado, ou separado por vírgula, ?status=agendado,confirmado). Sem data: hoje na oficina. Datas no passado valem (histórico). Ordem: início. Datas \"AAAA-MM-DD\" e horários \"HH:MM\" são da oficina, no fuso dela (fusoHorario do GET /oficina); inicio e fim são os instantes (ISO 8601, UTC).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$"
+            },
+            "example": "2026-12-21",
+            "in": "query",
+            "name": "data",
+            "required": false,
+            "description": "Primeiro dia, \"AAAA-MM-DD\"; ausente = hoje na oficina."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$"
+            },
+            "example": "2026-12-27",
+            "in": "query",
+            "name": "dataFim",
+            "required": false,
+            "description": "Último dia, \"AAAA-MM-DD\"; ausente = data. Até 31 dias contando data."
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "example": [
+              "agendado",
+              "confirmado"
+            ],
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "description": "Só esses status (agendado, confirmado, em_andamento, aguardando_aprovacao, concluido, cancelado, nao_compareceu); repetido ou separado por vírgula. Ausente: todos."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "O card da agenda. Datas \"AAAA-MM-DD\" e horários \"HH:MM\" são da oficina, no fuso dela (fusoHorario do GET /oficina); inicio e fim são os instantes (ISO 8601, UTC).",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "UUID do agendamento."
+                      },
+                      "inicio": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Instante do início."
+                      },
+                      "fim": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Instante do fim (exclusivo): início + a duração do serviço."
+                      },
+                      "data": {
+                        "type": "string",
+                        "description": "Data do início, \"AAAA-MM-DD\", no fuso da oficina."
+                      },
+                      "horario": {
+                        "type": "string",
+                        "description": "Horário do início, \"HH:MM\", no fuso da oficina."
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "agendado",
+                          "confirmado",
+                          "em_andamento",
+                          "aguardando_aprovacao",
+                          "concluido",
+                          "cancelado",
+                          "nao_compareceu"
+                        ],
+                        "description": "Status. Transições: agendado → confirmado, em_andamento, cancelado, nao_compareceu; confirmado → em_andamento, cancelado, nao_compareceu; em_andamento → aguardando_aprovacao, concluido; aguardando_aprovacao → em_andamento, concluido, cancelado; concluido → nenhum (final); cancelado → nenhum (final); nao_compareceu → nenhum (final)."
+                      },
+                      "origem": {
+                        "type": "string",
+                        "enum": [
+                          "bot",
+                          "painel"
+                        ],
+                        "description": "bot: o cliente agendou pelo WhatsApp; painel: alguém da oficina agendou."
+                      },
+                      "descricaoProblema": {
+                        "type": "string",
+                        "description": "O que o cliente contou do problema; null se não foi informado.",
+                        "nullable": true
+                      },
+                      "cliente": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "UUID do cliente."
+                          },
+                          "nome": {
+                            "type": "string",
+                            "description": "null se o cliente não tem nome (ou foi anonimizado).",
+                            "nullable": true
+                          },
+                          "telefoneWhatsapp": {
+                            "type": "string",
+                            "description": "Só dígitos, com o DDI."
+                          }
+                        }
+                      },
+                      "servico": {
+                        "type": "object",
+                        "description": "null se o agendamento não tem serviço.",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "UUID do serviço."
+                          },
+                          "nome": {
+                            "type": "string",
+                            "description": "Nome do serviço."
+                          }
+                        },
+                        "nullable": true
+                      },
+                      "veiculoId": {
+                        "type": "string",
+                        "description": "UUID do veículo; null se não foi informado.",
+                        "nullable": true
+                      },
+                      "criadoEm": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Quando foi criado."
+                      },
+                      "atualizadoEm": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Última alteração (remarcação ou status)."
+                      }
+                    },
+                    "example": {
+                      "id": "9b2c4d6e-8f10-4a2b-9c3d-4e5f6a7b8c9d",
+                      "inicio": "2026-12-21T12:00:00.000Z",
+                      "fim": "2026-12-21T12:40:00.000Z",
+                      "data": "2026-12-21",
+                      "horario": "09:00",
+                      "status": "agendado",
+                      "origem": "painel",
+                      "descricaoProblema": "Barulho na roda dianteira",
+                      "cliente": {
+                        "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                        "nome": "Maria Souza",
+                        "telefoneWhatsapp": "5511988887777"
+                      },
+                      "servico": {
+                        "id": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                        "nome": "Alinhamento"
+                      },
+                      "veiculoId": null,
+                      "criadoEm": "2026-12-18T14:03:12.000Z",
+                      "atualizadoEm": "2026-12-18T14:03:12.000Z"
+                    }
+                  }
+                },
+                "example": [
+                  {
+                    "id": "9b2c4d6e-8f10-4a2b-9c3d-4e5f6a7b8c9d",
+                    "inicio": "2026-12-21T12:00:00.000Z",
+                    "fim": "2026-12-21T12:40:00.000Z",
+                    "data": "2026-12-21",
+                    "horario": "09:00",
+                    "status": "agendado",
+                    "origem": "painel",
+                    "descricaoProblema": "Barulho na roda dianteira",
+                    "cliente": {
+                      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                      "nome": "Maria Souza",
+                      "telefoneWhatsapp": "5511988887777"
+                    },
+                    "servico": {
+                      "id": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                      "nome": "Alinhamento"
+                    },
+                    "veiculoId": null,
+                    "criadoEm": "2026-12-18T14:03:12.000Z",
+                    "atualizadoEm": "2026-12-18T14:03:12.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. Data fora do formato ou que não existe, dataFim antes de data, mais de 31 dias ou status desconhecido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. Data fora do formato ou que não existe, dataFim antes de data, mais de 31 dias ou status desconhecido. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Agenda um horário pelo painel",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Só o dono. Cria com origem \"painel\" e status \"agendado\". Datas \"AAAA-MM-DD\" e horários \"HH:MM\" são da oficina, no fuso dela (fusoHorario do GET /oficina); inicio e fim são os instantes (ISO 8601, UTC). Cliente: exatamente um entre clienteId (cliente já cadastrado) e cliente { telefoneWhatsapp, nome } (cliente novo). Cliente novo: telefoneWhatsapp só com os dígitos do WhatsApp, com DDI e DDD (10 a 15 dígitos, ex.: 5511988887777); nome até 80 caracteres. Se já existe um cliente com esse telefone na oficina, o agendamento vai para ele e o nome cadastrado não muda. O cliente novo só é gravado se o agendamento for criado. O horário passa pelas mesmas regras do bot, com a agenda travada e conferida na hora de gravar: o serviço precisa caber inteiro no horário de funcionamento (sem atravessar o almoço, o fechamento ou um bloqueio), terminar até o fim do dia de hoje + 30 dias e caber nas vagas (capacidadeAtendimentosSimultaneos). Diferenças do painel: não há antecedência mínima (o dono pode marcar para daqui a 10 minutos), mas o início não pode estar no passado; e, com \"encaixe\": true, as vagas não contam (marca mesmo com a capacidade completa), mas o funcionamento, os bloqueios e o limite de dias continuam valendo. O fim é o início + a duração do serviço (ou 60 minutos se ele não tiver). A grade de 30 minutos é só a dos horários oferecidos: o painel aceita qualquer HH:MM. Nenhum aviso é mandado ao cliente pelo WhatsApp (V2). oficinaId, origem, status ou qualquer outro campo no corpo responde 400.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "servicoId",
+                  "data",
+                  "horario"
+                ],
+                "properties": {
+                  "clienteId": {
+                    "type": "string",
+                    "description": "UUID de um cliente da oficina (ou use cliente).",
+                    "example": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+                  },
+                  "cliente": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "telefoneWhatsapp",
+                      "nome"
+                    ],
+                    "description": "Cliente novo (ou use clienteId).",
+                    "properties": {
+                      "telefoneWhatsapp": {
+                        "type": "string",
+                        "description": "Só dígitos, com DDI e DDD (^\\d{10,15}$; o core confere).",
+                        "example": "5511988887777"
+                      },
+                      "nome": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Até 80 caracteres, sem os espaços das pontas (o core confere).",
+                        "example": "Maria Souza"
+                      }
+                    }
+                  },
+                  "servicoId": {
+                    "type": "string",
+                    "description": "UUID de um serviço ativo da oficina.",
+                    "example": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$",
+                    "description": "Dia, \"AAAA-MM-DD\", no fuso da oficina.",
+                    "example": "2026-12-21"
+                  },
+                  "horario": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                    "description": "Início, \"HH:MM\", no fuso da oficina.",
+                    "example": "09:00"
+                  },
+                  "descricaoProblema": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Até 1000 caracteres; null ou vazio: sem descrição.",
+                    "nullable": true,
+                    "example": "Barulho na roda dianteira"
+                  },
+                  "veiculoId": {
+                    "type": "string",
+                    "description": "UUID de um veículo da oficina; null: sem veículo. De outra oficina ou inexistente: 400.",
+                    "nullable": true,
+                    "example": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+                  },
+                  "encaixe": {
+                    "type": "boolean",
+                    "description": "true: marca mesmo com as vagas ocupadas (ignora a capacidade); o funcionamento, os bloqueios, o passado e o limite de dias continuam valendo. Padrão false.",
+                    "example": true
+                  }
+                }
+              },
+              "examples": {
+                "example1": {
+                  "value": {
+                    "clienteId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                    "servicoId": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                    "data": "2026-12-21",
+                    "horario": "09:00"
+                  }
+                },
+                "example2": {
+                  "value": {
+                    "cliente": {
+                      "telefoneWhatsapp": "5511988887777",
+                      "nome": "Maria Souza"
+                    },
+                    "servicoId": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                    "data": "2026-12-21",
+                    "horario": "09:00",
+                    "descricaoProblema": "Barulho na roda dianteira",
+                    "encaixe": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Agendamento criado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Agendamento criado.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "UUID do agendamento."
+                    },
+                    "inicio": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do início."
+                    },
+                    "fim": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do fim (exclusivo): início + a duração do serviço."
+                    },
+                    "data": {
+                      "type": "string",
+                      "description": "Data do início, \"AAAA-MM-DD\", no fuso da oficina."
+                    },
+                    "horario": {
+                      "type": "string",
+                      "description": "Horário do início, \"HH:MM\", no fuso da oficina."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "agendado",
+                        "confirmado",
+                        "em_andamento",
+                        "aguardando_aprovacao",
+                        "concluido",
+                        "cancelado",
+                        "nao_compareceu"
+                      ],
+                      "description": "Status. Transições: agendado → confirmado, em_andamento, cancelado, nao_compareceu; confirmado → em_andamento, cancelado, nao_compareceu; em_andamento → aguardando_aprovacao, concluido; aguardando_aprovacao → em_andamento, concluido, cancelado; concluido → nenhum (final); cancelado → nenhum (final); nao_compareceu → nenhum (final)."
+                    },
+                    "origem": {
+                      "type": "string",
+                      "enum": [
+                        "bot",
+                        "painel"
+                      ],
+                      "description": "bot: o cliente agendou pelo WhatsApp; painel: alguém da oficina agendou."
+                    },
+                    "descricaoProblema": {
+                      "type": "string",
+                      "description": "O que o cliente contou do problema; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "cliente": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do cliente."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "null se o cliente não tem nome (ou foi anonimizado).",
+                          "nullable": true
+                        },
+                        "telefoneWhatsapp": {
+                          "type": "string",
+                          "description": "Só dígitos, com o DDI."
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "description": "null se o agendamento não tem serviço.",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do serviço."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "Nome do serviço."
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "veiculoId": {
+                      "type": "string",
+                      "description": "UUID do veículo; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "criadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Quando foi criado."
+                    },
+                    "atualizadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Última alteração (remarcação ou status)."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "9b2c4d6e-8f10-4a2b-9c3d-4e5f6a7b8c9d",
+                  "inicio": "2026-12-21T12:00:00.000Z",
+                  "fim": "2026-12-21T12:40:00.000Z",
+                  "data": "2026-12-21",
+                  "horario": "09:00",
+                  "status": "agendado",
+                  "origem": "painel",
+                  "descricaoProblema": "Barulho na roda dianteira",
+                  "cliente": {
+                    "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                    "nome": "Maria Souza",
+                    "telefoneWhatsapp": "5511988887777"
+                  },
+                  "servico": {
+                    "id": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                    "nome": "Alinhamento"
+                  },
+                  "veiculoId": null,
+                  "criadoEm": "2026-12-18T14:03:12.000Z",
+                  "atualizadoEm": "2026-12-18T14:03:12.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. Campo fora do esquema, data que não existe, nenhum ou os dois entre clienteId e cliente, telefone ou nome inválidos, cliente, serviço (ou inativo) ou veículo que não são da oficina, descrição longa. Ex.: { \"mensagem\": \"Serviço não encontrado ou inativo\" }. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. Campo fora do esquema, data que não existe, nenhum ou os dois entre clienteId e cliente, telefone ou nome inválidos, cliente, serviço (ou inativo) ou veículo que não são da oficina, descrição longa. Ex.: { \"mensagem\": \"Serviço não encontrado ou inativo\" }. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O horário não cabe na agenda, com o motivo: já passou, além de 30 dias, fora do funcionamento ou num bloqueio, ou sem vaga (sem vaga: use encaixe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O horário não cabe na agenda, com o motivo: já passou, além de 30 dias, fora do funcionamento ou num bloqueio, ou sem vaga (sem vaga: use encaixe)."
+                },
+                "example": {
+                  "mensagem": "Não há vaga nesse horário: a capacidade de atendimentos simultâneos está completa (marque como encaixe para agendar mesmo assim)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agendamentos/{id}": {
+      "get": {
+        "summary": "Um agendamento",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Dono e mecânico. Outra oficina, inexistente ou id inválido: 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "UUID do registro. Um valor que não é UUID responde 404, igual a um id inexistente."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O card da agenda. Datas \"AAAA-MM-DD\" e horários \"HH:MM\" são da oficina, no fuso dela (fusoHorario do GET /oficina); inicio e fim são os instantes (ISO 8601, UTC).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "O card da agenda. Datas \"AAAA-MM-DD\" e horários \"HH:MM\" são da oficina, no fuso dela (fusoHorario do GET /oficina); inicio e fim são os instantes (ISO 8601, UTC).",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "UUID do agendamento."
+                    },
+                    "inicio": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do início."
+                    },
+                    "fim": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do fim (exclusivo): início + a duração do serviço."
+                    },
+                    "data": {
+                      "type": "string",
+                      "description": "Data do início, \"AAAA-MM-DD\", no fuso da oficina."
+                    },
+                    "horario": {
+                      "type": "string",
+                      "description": "Horário do início, \"HH:MM\", no fuso da oficina."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "agendado",
+                        "confirmado",
+                        "em_andamento",
+                        "aguardando_aprovacao",
+                        "concluido",
+                        "cancelado",
+                        "nao_compareceu"
+                      ],
+                      "description": "Status. Transições: agendado → confirmado, em_andamento, cancelado, nao_compareceu; confirmado → em_andamento, cancelado, nao_compareceu; em_andamento → aguardando_aprovacao, concluido; aguardando_aprovacao → em_andamento, concluido, cancelado; concluido → nenhum (final); cancelado → nenhum (final); nao_compareceu → nenhum (final)."
+                    },
+                    "origem": {
+                      "type": "string",
+                      "enum": [
+                        "bot",
+                        "painel"
+                      ],
+                      "description": "bot: o cliente agendou pelo WhatsApp; painel: alguém da oficina agendou."
+                    },
+                    "descricaoProblema": {
+                      "type": "string",
+                      "description": "O que o cliente contou do problema; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "cliente": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do cliente."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "null se o cliente não tem nome (ou foi anonimizado).",
+                          "nullable": true
+                        },
+                        "telefoneWhatsapp": {
+                          "type": "string",
+                          "description": "Só dígitos, com o DDI."
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "description": "null se o agendamento não tem serviço.",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do serviço."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "Nome do serviço."
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "veiculoId": {
+                      "type": "string",
+                      "description": "UUID do veículo; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "criadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Quando foi criado."
+                    },
+                    "atualizadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Última alteração (remarcação ou status)."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "9b2c4d6e-8f10-4a2b-9c3d-4e5f6a7b8c9d",
+                  "inicio": "2026-12-21T12:00:00.000Z",
+                  "fim": "2026-12-21T12:40:00.000Z",
+                  "data": "2026-12-21",
+                  "horario": "09:00",
+                  "status": "agendado",
+                  "origem": "painel",
+                  "descricaoProblema": "Barulho na roda dianteira",
+                  "cliente": {
+                    "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                    "nome": "Maria Souza",
+                    "telefoneWhatsapp": "5511988887777"
+                  },
+                  "servico": {
+                    "id": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                    "nome": "Alinhamento"
+                  },
+                  "veiculoId": null,
+                  "criadoEm": "2026-12-18T14:03:12.000Z",
+                  "atualizadoEm": "2026-12-18T14:03:12.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos."
+                },
+                "example": {
+                  "mensagem": "Não encontrado"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Remarca ou corrige um agendamento",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Só o dono. Muda data, horário, serviço, descrição do problema ou veículo; campo ausente não muda (horario sem data mantém o dia; data sem horario mantém a hora). Só agendamento que ocupa vaga (agendado, confirmado, em_andamento ou aguardando_aprovacao); cancelado, concluído ou não compareceu: 409. O fim é recalculado pela duração do serviço. Mudando o início ou o fim, o horário é conferido de novo SEM contar o próprio agendamento (remarcar para um horário que se sobrepõe a ele mesmo não conflita). O horário passa pelas mesmas regras do bot, com a agenda travada e conferida na hora de gravar: o serviço precisa caber inteiro no horário de funcionamento (sem atravessar o almoço, o fechamento ou um bloqueio), terminar até o fim do dia de hoje + 30 dias e caber nas vagas (capacidadeAtendimentosSimultaneos). Diferenças do painel: não há antecedência mínima (o dono pode marcar para daqui a 10 minutos), mas o início não pode estar no passado; e, com \"encaixe\": true, as vagas não contam (marca mesmo com a capacidade completa), mas o funcionamento, os bloqueios e o limite de dias continuam valendo. O fim é o início + a duração do serviço (ou 60 minutos se ele não tiver). A grade de 30 minutos é só a dos horários oferecidos: o painel aceita qualquer HH:MM. Só a descrição ou o veículo: o horário não é conferido. \"encaixe\" sozinho não muda nada (400). Corpo vazio ou campo fora do esquema: 400. Para mudar o status, use PATCH /agendamentos/{id}/status. Outra oficina, inexistente ou id inválido: 404. Datas \"AAAA-MM-DD\" e horários \"HH:MM\" são da oficina, no fuso dela (fusoHorario do GET /oficina); inicio e fim são os instantes (ISO 8601, UTC).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$",
+                    "description": "Novo dia, \"AAAA-MM-DD\".",
+                    "example": "2026-12-22"
+                  },
+                  "horario": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                    "description": "Novo início, \"HH:MM\".",
+                    "example": "14:00"
+                  },
+                  "servicoId": {
+                    "type": "string",
+                    "description": "UUID de um serviço ativo da oficina; o fim é recalculado.",
+                    "example": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+                  },
+                  "descricaoProblema": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Até 1000 caracteres; null ou vazio: sem descrição.",
+                    "nullable": true,
+                    "example": "Barulho na roda dianteira"
+                  },
+                  "veiculoId": {
+                    "type": "string",
+                    "description": "UUID de um veículo da oficina; null: sem veículo. De outra oficina ou inexistente: 400.",
+                    "nullable": true,
+                    "example": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+                  },
+                  "encaixe": {
+                    "type": "boolean",
+                    "description": "true: marca mesmo com as vagas ocupadas (ignora a capacidade); o funcionamento, os bloqueios, o passado e o limite de dias continuam valendo. Padrão false.",
+                    "example": true
+                  }
+                }
+              },
+              "examples": {
+                "example1": {
+                  "value": {
+                    "data": "2026-12-22",
+                    "horario": "14:00"
+                  }
+                },
+                "example2": {
+                  "value": {
+                    "horario": "10:00",
+                    "encaixe": true
+                  }
+                },
+                "example3": {
+                  "value": {
+                    "descricaoProblema": "Também trocar a palheta"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "UUID do registro. Um valor que não é UUID responde 404, igual a um id inexistente."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agendamento como ficou.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Agendamento como ficou.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "UUID do agendamento."
+                    },
+                    "inicio": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do início."
+                    },
+                    "fim": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do fim (exclusivo): início + a duração do serviço."
+                    },
+                    "data": {
+                      "type": "string",
+                      "description": "Data do início, \"AAAA-MM-DD\", no fuso da oficina."
+                    },
+                    "horario": {
+                      "type": "string",
+                      "description": "Horário do início, \"HH:MM\", no fuso da oficina."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "agendado",
+                        "confirmado",
+                        "em_andamento",
+                        "aguardando_aprovacao",
+                        "concluido",
+                        "cancelado",
+                        "nao_compareceu"
+                      ],
+                      "description": "Status. Transições: agendado → confirmado, em_andamento, cancelado, nao_compareceu; confirmado → em_andamento, cancelado, nao_compareceu; em_andamento → aguardando_aprovacao, concluido; aguardando_aprovacao → em_andamento, concluido, cancelado; concluido → nenhum (final); cancelado → nenhum (final); nao_compareceu → nenhum (final)."
+                    },
+                    "origem": {
+                      "type": "string",
+                      "enum": [
+                        "bot",
+                        "painel"
+                      ],
+                      "description": "bot: o cliente agendou pelo WhatsApp; painel: alguém da oficina agendou."
+                    },
+                    "descricaoProblema": {
+                      "type": "string",
+                      "description": "O que o cliente contou do problema; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "cliente": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do cliente."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "null se o cliente não tem nome (ou foi anonimizado).",
+                          "nullable": true
+                        },
+                        "telefoneWhatsapp": {
+                          "type": "string",
+                          "description": "Só dígitos, com o DDI."
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "description": "null se o agendamento não tem serviço.",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do serviço."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "Nome do serviço."
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "veiculoId": {
+                      "type": "string",
+                      "description": "UUID do veículo; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "criadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Quando foi criado."
+                    },
+                    "atualizadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Última alteração (remarcação ou status)."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "9b2c4d6e-8f10-4a2b-9c3d-4e5f6a7b8c9d",
+                  "inicio": "2026-12-21T12:00:00.000Z",
+                  "fim": "2026-12-21T12:40:00.000Z",
+                  "data": "2026-12-21",
+                  "horario": "09:00",
+                  "status": "agendado",
+                  "origem": "painel",
+                  "descricaoProblema": "Barulho na roda dianteira",
+                  "cliente": {
+                    "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                    "nome": "Maria Souza",
+                    "telefoneWhatsapp": "5511988887777"
+                  },
+                  "servico": {
+                    "id": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                    "nome": "Alinhamento"
+                  },
+                  "veiculoId": null,
+                  "criadoEm": "2026-12-18T14:03:12.000Z",
+                  "atualizadoEm": "2026-12-18T14:03:12.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. Corpo vazio, só encaixe, campo fora do esquema, data que não existe, serviço (ou inativo) ou veículo que não são da oficina. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. Corpo vazio, só encaixe, campo fora do esquema, data que não existe, serviço (ou inativo) ou veículo que não são da oficina. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos."
+                },
+                "example": {
+                  "mensagem": "Não encontrado"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O horário não cabe na agenda (com o motivo), ou o agendamento não ocupa mais vaga (cancelado, concluído ou não compareceu).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O horário não cabe na agenda (com o motivo), ou o agendamento não ocupa mais vaga (cancelado, concluído ou não compareceu)."
+                },
+                "example": {
+                  "mensagem": "Não dá para alterar um agendamento com status \"cancelado\""
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agendamentos/{id}/status": {
+      "patch": {
+        "summary": "Muda o status de um agendamento",
+        "tags": [
+          "Agenda"
+        ],
+        "description": "Só o dono. Transições permitidas: agendado → confirmado, em_andamento, cancelado, nao_compareceu; confirmado → em_andamento, cancelado, nao_compareceu; em_andamento → aguardando_aprovacao, concluido; aguardando_aprovacao → em_andamento, concluido, cancelado; concluido → nenhum (final); cancelado → nenhum (final); nao_compareceu → nenhum (final). Outra transição: 409 com o motivo (ex.: \"Não dá para passar de concluído para agendado\"). O mesmo status responde 200 sem mudar nada. Voltar a um status que ocupa vaga (aguardando_aprovacao → em_andamento) não confere a capacidade: o carro já está na oficina. Cancelar ou marcar não compareceu libera a vaga. Nenhum aviso é mandado ao cliente pelo WhatsApp (V2). Outra oficina, inexistente ou id inválido: 404.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "agendado",
+                      "confirmado",
+                      "em_andamento",
+                      "aguardando_aprovacao",
+                      "concluido",
+                      "cancelado",
+                      "nao_compareceu"
+                    ],
+                    "description": "O novo status.",
+                    "example": "confirmado"
+                  }
+                }
+              },
+              "examples": {
+                "example1": {
+                  "value": {
+                    "status": "confirmado"
+                  }
+                },
+                "example2": {
+                  "value": {
+                    "status": "cancelado"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "UUID do registro. Um valor que não é UUID responde 404, igual a um id inexistente."
+          }
+        ],
+        "security": [
+          {
+            "cookieDeAcesso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agendamento com o status novo (ou o mesmo, se já estava nele).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Agendamento com o status novo (ou o mesmo, se já estava nele).",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "UUID do agendamento."
+                    },
+                    "inicio": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do início."
+                    },
+                    "fim": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Instante do fim (exclusivo): início + a duração do serviço."
+                    },
+                    "data": {
+                      "type": "string",
+                      "description": "Data do início, \"AAAA-MM-DD\", no fuso da oficina."
+                    },
+                    "horario": {
+                      "type": "string",
+                      "description": "Horário do início, \"HH:MM\", no fuso da oficina."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "agendado",
+                        "confirmado",
+                        "em_andamento",
+                        "aguardando_aprovacao",
+                        "concluido",
+                        "cancelado",
+                        "nao_compareceu"
+                      ],
+                      "description": "Status. Transições: agendado → confirmado, em_andamento, cancelado, nao_compareceu; confirmado → em_andamento, cancelado, nao_compareceu; em_andamento → aguardando_aprovacao, concluido; aguardando_aprovacao → em_andamento, concluido, cancelado; concluido → nenhum (final); cancelado → nenhum (final); nao_compareceu → nenhum (final)."
+                    },
+                    "origem": {
+                      "type": "string",
+                      "enum": [
+                        "bot",
+                        "painel"
+                      ],
+                      "description": "bot: o cliente agendou pelo WhatsApp; painel: alguém da oficina agendou."
+                    },
+                    "descricaoProblema": {
+                      "type": "string",
+                      "description": "O que o cliente contou do problema; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "cliente": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do cliente."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "null se o cliente não tem nome (ou foi anonimizado).",
+                          "nullable": true
+                        },
+                        "telefoneWhatsapp": {
+                          "type": "string",
+                          "description": "Só dígitos, com o DDI."
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "description": "null se o agendamento não tem serviço.",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "UUID do serviço."
+                        },
+                        "nome": {
+                          "type": "string",
+                          "description": "Nome do serviço."
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "veiculoId": {
+                      "type": "string",
+                      "description": "UUID do veículo; null se não foi informado.",
+                      "nullable": true
+                    },
+                    "criadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Quando foi criado."
+                    },
+                    "atualizadoEm": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Última alteração (remarcação ou status)."
+                    }
+                  }
+                },
+                "example": {
+                  "id": "9b2c4d6e-8f10-4a2b-9c3d-4e5f6a7b8c9d",
+                  "inicio": "2026-12-21T12:00:00.000Z",
+                  "fim": "2026-12-21T12:40:00.000Z",
+                  "data": "2026-12-21",
+                  "horario": "09:00",
+                  "status": "agendado",
+                  "origem": "painel",
+                  "descricaoProblema": "Barulho na roda dianteira",
+                  "cliente": {
+                    "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                    "nome": "Maria Souza",
+                    "telefoneWhatsapp": "5511988887777"
+                  },
+                  "servico": {
+                    "id": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+                    "nome": "Alinhamento"
+                  },
+                  "veiculoId": null,
+                  "criadoEm": "2026-12-18T14:03:12.000Z",
+                  "atualizadoEm": "2026-12-18T14:03:12.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos. status ausente, desconhecido ou campo fora do esquema. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Dados inválidos. status ausente, desconhecido ou campo fora do esquema. Formato do Fastify quando o corpo ou a query não seguem o esquema; { mensagem } quando uma regra de negócio recusa."
+                },
+                "example": {
+                  "statusCode": 400,
+                  "code": "FST_ERR_VALIDATION",
+                  "error": "Bad Request",
+                  "message": "body must NOT have additional properties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Sem login válido: cookie token_acesso ausente, expirado ou adulterado."
+                },
+                "example": {
+                  "mensagem": "Não autenticado"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "O perfil do usuário não pode usar esta rota, ou o usuário não tem oficina (super_admin)."
+                },
+                "example": {
+                  "mensagem": "Sem permissão"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Não existe, é de outra oficina ou o id não é UUID: a resposta é a mesma nos três casos."
+                },
+                "example": {
+                  "mensagem": "Não encontrado"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transição de status não permitida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mensagem": {
+                      "type": "string",
+                      "description": "Motivo do erro, em português, para mostrar ao usuário."
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "description": "Só nos erros de validação e inesperados do Fastify."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Código do Fastify, ex.: FST_ERR_VALIDATION."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Nome do status HTTP, ex.: Bad Request."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Detalhe do erro de validação do Fastify (em inglês)."
+                    }
+                  },
+                  "description": "Transição de status não permitida."
+                },
+                "example": {
+                  "mensagem": "Não dá para passar de concluído para agendado"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
